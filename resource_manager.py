@@ -1,0 +1,204 @@
+import cv2
+import pygame
+import keyboard
+import torch
+import gc
+import sys
+import threading
+import os
+import time
+
+class ResourceManager:
+    def __init__(self):
+        self.camera_captures = []
+        self.tts_threads = []
+        self.pygame_initialized = False
+        self.keyboard_hooked = False
+        self.models_loaded = {}
+        self.lock = threading.Lock()
+        self.cleanup_called = False
+        self.shutting_down = False  
+    
+    def register_camera(self, cap):
+        with self.lock:
+            if cap not in self.camera_captures:
+                self.camera_captures.append(cap)
+
+    def register_tts_thread(self, thread):
+        with self.lock:
+            self.tts_threads.append(thread)
+
+    def register_pygame(self):
+        with self.lock:
+            self.pygame_initialized = True
+
+    def register_keyboard_hook(self):
+        with self.lock:
+            self.keyboard_hooked = True
+    
+    def register_model(self, name, model):
+        with self.lock:
+            self.models_loaded[name] = model
+
+    def cleanup_tts(self):
+        try:
+            if self.pygame_initialized:
+                try:
+                    from googleTTS import stop_speech
+                    stop_speech()
+                except:
+                    pass
+
+                with self.lock:
+                    threads = self.tts_threads.copy()
+
+                for thread in threads:
+                    if thread and thread.is_alive():
+                        thread.join(timeout=0.3)  
+
+                self.tts_threads.clear()
+
+        except Exception as e:
+            print(f"TTS cleanup warning: {e}")
+
+    def cleanup_cameras(self):
+        try:
+            with self.lock:
+                cameras = self.camera_captures.copy()
+
+            for cap in cameras:
+                try:
+                    if cap is not None and cap.isOpened():
+                        cap.release()
+                except Exception as e:
+                    print(f"Camera release warning: {e}")
+
+            self.camera_captures.clear()
+
+        except Exception as e:
+            print(f"Camera cleanup warning: {e}")
+
+    def cleanup_opencv_windows(self):
+        try:
+            cv2.destroyAllWindows()
+            cv2.waitKey(1)
+
+        except Exception as e:
+            print(f"OpenCV cleanup warning: {e}")
+
+    def cleanup_pygame(self):
+        try:
+            if self.pygame_initialized:
+                pygame.mixer.quit()
+                self.pygame_initialized = False
+
+        except Exception as e:
+            print(f"Pygame cleanup warning: {e}")
+
+    def cleanup_keyboard(self):
+        try:
+            if self.keyboard_hooked:
+                keyboard.unhook_all()
+                self.keyboard_hooked = False
+
+        except Exception as e:
+            print(f"Keyboard cleanup warning: {e}")
+
+    def cleanup_cuda(self):
+        try:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+        except Exception as e:
+            print(f"CUDA cleanup warning: {e}")
+
+    def cleanup_models(self):
+        try:
+            with self.lock:
+                self.models_loaded.clear()
+            print("Model references cleared")
+
+        except Exception as e:
+            print(f"Model cleanup warning: {e}")
+
+    def cleanup_all(self):
+        if self.cleanup_called:
+            return
+        
+        self.cleanup_called = True
+        self.shutting_down = True  # Set shutdown flag
+        print("\nCleaning up resources...")
+
+        self.cleanup_tts()
+        self.cleanup_cameras()
+        self.cleanup_opencv_windows()
+        self.cleanup_pygame()
+        self.cleanup_keyboard()
+        self.cleanup_cuda()
+        self.cleanup_models()
+        
+        gc.collect()
+
+# Global instance
+resource_manager = ResourceManager()
+
+def cleanup():
+    """Main cleanup function"""
+    resource_manager.cleanup_all()
+
+def setup_exit_handler():
+    """Setup 'esc' key as the main exit handler"""
+    import atexit
+    import signal
+    
+    # Register for normal exit
+    atexit.register(cleanup)
+    
+    # Register signal handlers
+    def signal_handler(sig, frame):
+        print(f"\nReceived signal {sig}")
+        cleanup()
+        sys.exit(0)
+    
+    signal.signal(signal.SIGTERM, signal_handler)
+    signal.signal(signal.SIGINT, signal_handler)
+    
+    # Register 'esc' key as main exit
+    def exit_program():
+        print("\n'ESC' pressed - Exiting program...")
+        cleanup()
+        os._exit(0) 
+    
+    keyboard.add_hotkey('esc', exit_program, suppress=True)
+    resource_manager.register_keyboard_hook()
+
+def register_camera(cap):
+    resource_manager.register_camera(cap)
+
+def register_tts_thread(thread):
+    resource_manager.register_tts_thread(thread)
+
+def register_pygame():
+    resource_manager.register_pygame()
+
+def register_keyboard_hook():
+    resource_manager.register_keyboard_hook()
+
+def register_model(name, model):
+    resource_manager.register_model(name, model)
+
+def is_shutting_down():
+    """Check if system is shutting down"""
+    return resource_manager.shutting_down
+
+def flush_key_events():
+    """Clear out any key events to prevent carry-over from idle or previous loops"""
+    try:
+        # Reset
+        while keyboard.is_pressed('m') or keyboard.is_pressed('c'):
+            time.sleep(0.05)
+        # Clear
+        keyboard._pressed_events.clear()
+        keyboard._physically_pressed_keys.clear()
+    except Exception:
+        pass
