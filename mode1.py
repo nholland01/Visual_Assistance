@@ -1,12 +1,13 @@
 import time, threading, keyboard, cv2, math
+from collections import defaultdict
 
 from objectify import classify_request
 from vision import fuse_yolo_midas
 from speechrecog import get_voice_input
 from googleTTS import speak_text, stop_speech
-from resource_manager import register_camera, register_tts_thread, register_keyboard_hook
+from resource_manager import register_keyboard_hook
 
-# Global state
+# Global state management
 class AppState:
     def __init__(self):
         self.mic_ready = threading.Event()
@@ -20,7 +21,7 @@ class AppState:
 state = AppState()
 
 def on_key_press(event):
-    """Handle 'm' key press and 'c' key press (exit mode)"""
+    """Handle keyboard input: 'm' for mic, 'c' to cancel mode"""
     current_time = time.time()
     with state.lock:
         if current_time - state.last_press_time < 0.3:
@@ -31,43 +32,24 @@ def on_key_press(event):
             if state.in_detection:
                 state.stop_requested.set()
                 print("Stopping detection")
-
             state.mic_ready.set()
                 
         elif event.name == 'c':
-            # Exit mode completely
             if state.in_detection:
                 state.stop_requested.set()
             state.cancel_mode.set()
-            print("Exiting Mode 1, returning to main menu")
-
-        elif event.name == 'c':
-            if not state.mic_active:
-                print("No mode is active")
-                speak_text("No mode is active")
-                return
-
-            if state.in_detection:
-                state.stop_requested.set()
-            state.cancel_mode.set()
-            print("Exiting Mode, returning to main menu")
-
-        elif event.name == 'c':
-            if not state.mic_active:
-                print("No mode is active")
-                speak_text("No mode is active")
-                return
-
-            if state.in_detection:
-                state.stop_requested.set()
-            state.cancel_mode.set()
-            print("Exiting Mode, returning to main menu")
+            print("Exiting mode, returning to main menu")
 
 keyboard.on_press(on_key_press)
 register_keyboard_hook()
 
+def cleanup():
+    """Release resources - now handled by resource_manager"""
+    from resource_manager import cleanup as rm_cleanup
+    rm_cleanup()
+
 def wait_for_mic():
-    """Wait for mic button press"""
+    """Wait for initial 'm' press to start"""
     print("\nPress 'm' to start (Ctrl+C to exit)")
     speak_text("Press 'm' to start")
     state.mic_ready.clear()
@@ -77,31 +59,10 @@ def wait_for_mic():
         state.mic_ready.wait(timeout=0.5)
     
     state.mic_ready.clear()
-    state.mic_active = True  
-
-
-def wait_for_mic_in_mode():
-    """Wait for mic button press while in Mode 1"""
-    
-    if state.mic_ready.is_set():
-        state.mic_ready.clear()
-        return True
-    
-    print("\nPress 'm' for mic, 'c' to exit location mode")
-    speak_text("Press 'm' for mic, or 'c' to exit location mode")
-    
-    # Wait for mic button or cancel
-    while not state.mic_ready.is_set() and not state.cancel_mode.is_set():
-        state.mic_ready.wait(timeout=0.5)
-    
-    state.mic_ready.clear()
-    
-    
-    return not state.cancel_mode.is_set()
+    state.mic_active = True
 
 def wait_for_mic_in_mode():
-    """Wait for mic button press while in Mode 1"""
-    # If mic is already ready (from stopping previous detection), proceed immediately
+    """Wait for 'm' press while in location mode"""
     if state.mic_ready.is_set():
         state.mic_ready.clear()
         return True
@@ -109,260 +70,272 @@ def wait_for_mic_in_mode():
     print("\nPress 'm' for new command, 'c' to exit mode")
     speak_text("Press 'm' for new command, or 'c' to exit mode")
     
-    # Wait for mic button or cancel
     while not state.mic_ready.is_set() and not state.cancel_mode.is_set():
         state.mic_ready.wait(timeout=0.5)
     
     state.mic_ready.clear()
-    
-    # Return True if continuing in mode, False if exiting
     return not state.cancel_mode.is_set()
 
 def reset_state():
-    """Reset state variables between detections"""
+    """Reset between detections"""
     state.in_detection = False
     state.stop_requested.clear()
 
 def reset_mode_state():
-    """Reset all state when exiting a mode"""
+    """Reset when exiting mode"""
     state.in_detection = False
     state.stop_requested.clear()
     state.cancel_mode.clear()
     state.mic_ready.clear()
 
 def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string):
-    """Detection loop with flicker tolerance and per-instance tracking."""
-
+    """Enhanced detection loop with proper multi-object tracking and TTS management"""
+    
     state.in_detection = True
     state.stop_requested.clear()
 
     print(f"\nDetecting {class_name_string}. Press 'm' for mic, 'c' to exit mode.")
 
-    tts_thread = None
-    tracked_objects = {}  # ID dictionary
-    last_detection_time = time.time()
-    detection_timeout = 0.5  # undetected timer
-
-    max_missing_time = 0.5          # missing object buffer
-    min_visible_frames = 6          # object frames before adding to IDs
-    movement_confirm_frames = 2     # movement frames
-    match_distance_threshold = 60   # tracked object matching
-    movement_threshold_px = 30      # significant movement
+    # Tracking state
+    tracked_objects = {}
     next_object_id = 0
+    tts_thread = None
+    last_tts_objects = set()  # Track which objects were in last TTS to avoid interruption
+    
+    MATCH_DISTANCE = 80  # Pixel distance to match detections across frames
+    MIN_STABLE_FRAMES = 3  # Frames object must be stable before announcement
+    MAX_MISSING_FRAMES = 5  # Frames before removing tracker
+    MOVEMENT_THRESHOLD = 40  # Pixels moved to trigger update
+    MIN_MOVE_FRAMES = 3  # Consecutive frames of movement before announcement
 
     while not state.stop_requested.is_set() and not state.cancel_mode.is_set():
-        loop_start = time.time()
-
         ret, frame = cap.read()
         if not ret:
             print("Camera error")
             break
 
-        # to skip n frames, do range(n-1); currently skipping 4 frames
-        for _ in range(3):
-            cap.grab()
-        
-        # Run detection
         objects, _, annotated_frame, _, _, _, _, _ = fuse_yolo_midas(
             frame, yolo_model, midas, transform, class_name_string, class_id=class_id
         )
 
-        cv2.imshow('Detection', annotated_frame)
-        cv2.waitKey(1)
+        cv2.imshow("Detection", annotated_frame)
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            break
 
-        # Check for changes in each tracked class_id
-        moving_objects = []
+        current_time = time.time()
+        current_matched_ids = set()
         
+        # Group detections by label
+        detections_by_label = defaultdict(list)
         for obj in objects:
-            class_name = obj["label"]
-            bbox = obj["bbox"]
+            x1, y1, x2, y2 = obj["bbox"]
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+            detections_by_label[obj["label"]].append({
+                "obj": obj,
+                "cx": cx,
+                "cy": cy,
+                "bbox": obj["bbox"]
+            })
+
+        # Match detections to existing trackers
+        for label, detections in detections_by_label.items():
+            label_trackers = {k: v for k, v in tracked_objects.items() if v["label"] == label}
             
-            # First detection of each class_id
-            if class_name not in tracked_objects:
-                depth, position = initial_change_states(bbox)
-                tracked_objects[class_name] = {
-                    "depth": depth,
-                    "position": position
-                }
-                moving_objects.append(obj)
-                print(f"First detection of {class_name}")
-                
-            else:
-                # Check if each class_id has moved
-                prev_depth = tracked_objects[class_name]["depth"]
-                prev_position = tracked_objects[class_name]["position"]
-                
-                significant_change, delta_x, delta_y, delta_depth, depth_initial = change_detection(
-                    bbox, prev_depth, prev_position
-                )
-                
-                if significant_change:
-                    print(f"{class_name} has moved")
-                    moving_objects.append(obj)
-                    
-                    # Update tracked state for class_id
-                    depth, position = initial_change_states(bbox)
-                    tracked_objects[class_name]["depth"] = depth
-                    tracked_objects[class_name]["position"] = position
-
-        # Announce only objects that moved
-        if moving_objects:
-            detection_count += 1
-            speech = build_detection_speech(moving_objects)
-
+            unmatched_detections = detections.copy()
+            unmatched_trackers = set(label_trackers.keys())
             
-            for obj in moving_objects:
-                print_results(
-                    [obj],
-                    obj["degrees"],
-                    obj["horizontal"],
-                    obj["vertical"],
-                    obj["depth_category"]
-                )
+            while unmatched_detections and unmatched_trackers:
+                best_match = None
+                best_distance = MATCH_DISTANCE
+                
+                for det in unmatched_detections:
+                    for tracker_id in unmatched_trackers:
+                        tracker = tracked_objects[tracker_id]
+                        dist = math.hypot(det["cx"] - tracker["position"][0],
+                                        det["cy"] - tracker["position"][1])
+                        if dist < best_distance:
+                            best_distance = dist
+                            best_match = (det, tracker_id)
+                
+                if best_match:
+                    det, tracker_id = best_match
+                    update_tracker(tracked_objects[tracker_id], det, current_time, 
+                                 MOVEMENT_THRESHOLD, MIN_MOVE_FRAMES)
+                    current_matched_ids.add(tracker_id)
+                    unmatched_detections.remove(det)
+                    unmatched_trackers.remove(tracker_id)
+                else:
+                    break
+            
+            # Create new trackers
+            for det in unmatched_detections:
+                tracked_objects[next_object_id] = create_tracker(det, current_time)
+                current_matched_ids.add(next_object_id)
+                next_object_id += 1
 
-            # TTS Override
-            if tts_thread is not None and tts_thread.is_alive():
+        # Update missing trackers
+        for obj_id, tracker in list(tracked_objects.items()):
+            if obj_id not in current_matched_ids:
+                tracker["missing_frames"] += 1
+                if tracker["missing_frames"] > MAX_MISSING_FRAMES:
+                    del tracked_objects[obj_id]
+
+        # Collect objects
+        new_objects = []
+        moved_objects = []
+        
+        for obj_id, tracker in tracked_objects.items():
+            # Initial announcement
+            if not tracker["announced"] and tracker["stable_frames"] >= MIN_STABLE_FRAMES:
+                new_objects.append(tracker["last_obj"])
+                tracker["announced"] = True
+                tracker["last_announced_pos"] = tracker["position"]
+            
+            # Movement announcement
+            elif tracker["announced"] and tracker["movement_frames"] >= MIN_MOVE_FRAMES:
+                if tracker["position"] != tracker["last_announced_pos"]:
+                    moved_objects.append(tracker["last_obj"])
+                    tracker["last_announced_pos"] = tracker["position"]
+                    tracker["movement_frames"] = 0
+
+        if new_objects or moved_objects:
+            current_speech_objects = set(obj["label"] for obj in new_objects + moved_objects)
+            
+            # Only interrupt TTS if objects moved
+            should_interrupt = False
+            if tts_thread and tts_thread.is_alive():
+                # Interrupt if TTS object is moving
+                if current_speech_objects & last_tts_objects:
+                    should_interrupt = True
+            
+            if should_interrupt:
                 stop_speech()
-                tts_thread.join(timeout=0.5)
-
+                if tts_thread:
+                    tts_thread.join(timeout=0.3)
+            
+            # Speak message
+            speech = build_detection_speech(new_objects, moved_objects)
+            last_tts_objects = current_speech_objects
+            
             tts_thread = threading.Thread(target=speak_text, args=[speech], daemon=True)
-            register_tts_thread(tts_thread)     # register for cleanup
             tts_thread.start()
 
         time.sleep(0.1)
-    
+
     state.in_detection = False
-    cv2.destroyAllWindows()
-    cap.release()
 
-def change_detection(bbox, depth_prev, position_prev):
-    """Detects changes in x, y, and depth position between object location events"""
-    x1, y1, x2, y2 = bbox
+def create_tracker(detection, current_time):
+    """Initialize a new object tracker"""
+    return {
+        "label": detection["obj"]["label"],
+        "bbox": detection["bbox"],
+        "position": (detection["cx"], detection["cy"]),
+        "first_seen": current_time,
+        "last_seen": current_time,
+        "stable_frames": 1,
+        "missing_frames": 0,
+        "movement_frames": 0,
+        "announced": False,
+        "last_announced_pos": None,
+        "last_obj": detection["obj"]
+    }
 
-    # Current values
-    mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-    depth_initial = math.sqrt((x2 - x1)**2 + (y2 - y1)**2)
-
-    # Differences values
-    delta_x = abs(mx - position_prev[0])
-    delta_y = abs(my - position_prev[1])
-    delta_depth = abs(depth_initial - depth_prev)
-
-    # Thresholds
-    position_threshold = 150 
-    depth_threshold = 0.4 * depth_prev if depth_prev > 0 else 0  
-
-    significant_change = False
-    if delta_x > position_threshold and mx > 0:
-        print("Change in X")
-        significant_change = True
-    if delta_y > position_threshold and my > 0:
-        print("Change in Y")
-        significant_change = True
-    if delta_depth > depth_threshold and depth_initial > 0:
-        print("Change in depth")
-        significant_change = True
-
-    return significant_change, delta_x, delta_y, delta_depth, depth_initial
-
-def initial_change_states(bbox):
-    """Compute initial depth and position"""
-    x1, y1, x2, y2 = bbox
-    mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-    depth_initial = math.sqrt((x2 - x1)**2 + (y2 - y1)**2)
-    position_initial = (mx, my)
-    return depth_initial, position_initial
-
-def build_detection_speech(objects):
-    parts = []
-    for obj in objects:
-        label = obj["label"]
-        position = obj["position"]
-        depth_cat = obj["depth_category"]
-        parts.append(f"{label} is {position} and {depth_cat}")
-    return ". ".join(parts)
-
-def build_detection_speech(objects):
-    parts = []
-    for obj in objects:
-        label = obj["label"]
-        position = obj["position"]
-        depth_cat = obj["depth_category"]
-        parts.append(f"{label} is {position} and {depth_cat}")
-    return ". ".join(parts)
-
-def print_results(objects, degrees, horizontal, vertical, depth_category):
-    """Print detection details to console"""
-    print(f"\nFound {len(objects)} object(s)")
-    for i, obj in enumerate(objects, 1):
-        class_name_int = ", ".join(obj["label"]) if isinstance(obj["label"], (list, tuple)) else str(obj["label"])
-        print(f"  [{i}] {class_name_int}")
-        print(f"      Position: {obj['position']}")
-        print(f"      Distance: {obj['depth_category']}")
-        if obj['degrees'] is not None:
-            print(f"      Angle: {obj['degrees']:.1f}°")
+def update_tracker(tracker, detection, current_time, move_threshold, min_move_frames):
+    """Update existing tracker with new detection"""
+    # Calculate movement
+    move_distance = math.hypot(detection["cx"] - tracker["position"][0],
+                              detection["cy"] - tracker["position"][1])
     
-    print(f"\nOverall: {vertical}, {horizontal}")
-    if degrees is not None:
-        print(f"         {degrees:.1f}° from center")
-    print(f"         {depth_category}")
+    # Update tracker data
+    tracker["bbox"] = detection["bbox"]
+    tracker["position"] = (detection["cx"], detection["cy"])
+    tracker["last_seen"] = current_time
+    tracker["missing_frames"] = 0
+    tracker["last_obj"] = detection["obj"]
+    
+    # Track movement
+    if move_distance > move_threshold:
+        tracker["movement_frames"] += 1
+        tracker["stable_frames"] = 0
+    else:
+        tracker["stable_frames"] += 1
+        if tracker["movement_frames"] > 0:
+            tracker["movement_frames"] = max(0, tracker["movement_frames"] - 1)
 
+def build_detection_speech(new_objects, moved_objects):
+    """Build natural speech from detected objects"""
+    parts = []
+    
+    # Group by label to handle multiple objects
+    new_by_label = defaultdict(list)
+    moved_by_label = defaultdict(list)
+    
+    for obj in new_objects:
+        new_by_label[obj["label"]].append(obj)
+    for obj in moved_objects:
+        moved_by_label[obj["label"]].append(obj)
+    
+    # Announce new objects
+    for label, objs in new_by_label.items():
+        count = len(objs)
+        
+        for obj in objs:
+            position = obj["position"]
+            depth = obj["depth_category"]
+            if count > 1:
+                parts.append(f"{label} {position}, {depth}")
+            else:
+                parts.append(f"{label} is {position}, {depth}")
+    
+    # Announce moved objects
+    for label, objs in moved_by_label.items():
+        for obj in objs:
+            position = obj["position"]
+            depth = obj["depth_category"]
+            parts.append(f"{label} moved to {position}, {depth}")
+    
+    return ". ".join(parts)
 
-def object_location(yolo_model, midas, transform, initial_command):
-    """Mode 1: Object detection and location, endless loop until 'c' is pressed"""
+def object_location(cap, yolo_model, midas, transform, initial_command):
+    """Location mode: continuous object detection until cancelled"""
     
     command = initial_command
     first_iteration = True
     
-    # Open camera
-    cap = cv2.VideoCapture(0)
-    
-    if not cap.isOpened():
-        print("Camera error")
-        speak_text("Camera error")
-        return
-
-    register_camera(cap)    # register for cleanup
-    # only caputre store one frame in the buffer at a time to avoid old frames
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-
-    # Mode1 looped
     while not state.cancel_mode.is_set():
-        
         if not first_iteration:
             continue_mode = wait_for_mic_in_mode()
             if not continue_mode:
                 break
-            
-            # Get voice command
             command = get_voice_input(duration=5)
         
-        first_iteration = False
         
-        # Classify object
+        # Classify requested object
         class_id = classify_request(command)
 
-        if class_id == "unlisted_object":
+        if first_iteration and class_id == "80":
+            print("Trying to locate your object but it is not supported")
+            speak_text("Trying to locate your object but it is not supported")
+            first_iteration = False
+            continue
+        elif class_id == "80":
             print("Requested object is not supported")
             speak_text("Requested object is not supported")
             continue
+        
 
         class_name_string = [yolo_model.names[int(i)] for i in class_id]
         
         print(f"Locating {class_name_string}")
         speak_text(f"Locating {class_name_string}")
-
+        
         # Run detection
         detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string)
-        
-        # Reset detection
         reset_state()
         
-        # Clear detection
         if state.cancel_mode.is_set():
             break
     
-    # Clean up for mode exit
     reset_mode_state()
-    print("Exited Mode 1")
-    speak_text("Exited Mode 1")
+    print("Exited Location Mode")
+    speak_text("Exited Location Mode")
