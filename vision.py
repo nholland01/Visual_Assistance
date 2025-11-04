@@ -132,9 +132,9 @@ def fuse_yolo_midas(frame, yolo_model, midas, transform, class_name_string, clas
 
         # Horizontal
         horizontal = "center"
-        if cx < frame_width / 2:
+        if cx < frame_width / 3:
             horizontal = "left"
-        elif cx > frame_width / 2:
+        elif cx > 2 * frame_width / 3:
             horizontal = "right"
 
         # Vertical

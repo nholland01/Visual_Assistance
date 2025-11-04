@@ -309,16 +309,20 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
                 break
             command = get_voice_input(duration=5)
         
-        first_iteration = False
         
         # Classify requested object
         class_id = classify_request(command)
 
-        if class_id == "unlisted_object":
-            
-            print("Location mode recognized, requested object is not supported")
-            speak_text("Location mode recognized, requested object is not supported")
+        if first_iteration and class_id == "80":
+            print("Trying to locate your object but it is not supported")
+            speak_text("Trying to locate your object but it is not supported")
+            first_iteration = False
             continue
+        elif class_id == "80":
+            print("Requested object is not supported")
+            speak_text("Requested object is not supported")
+            continue
+        
 
         class_name_string = [yolo_model.names[int(i)] for i in class_id]
         
@@ -333,5 +337,5 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
             break
     
     reset_mode_state()
-    print("Exited Mode 1")
-    speak_text("Exited Mode 1")
+    print("Exited Location Mode")
+    speak_text("Exited Location Mode")
