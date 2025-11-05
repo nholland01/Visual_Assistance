@@ -116,7 +116,7 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
             print("Camera error")
             break
 
-        objects, _, annotated_frame, _, _, _, _, _ = fuse_yolo_midas(
+        objects, _, annotated_frame = fuse_yolo_midas(
             frame, yolo_model, midas, transform, class_name_string, class_id=class_id
         )
 

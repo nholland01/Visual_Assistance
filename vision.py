@@ -173,36 +173,39 @@ def fuse_yolo_midas(frame, yolo_model, midas, transform, class_name_string, clas
         })
 
     # Build dict of first detection per class (from objects that passed overlap filter)
-    first_per_class = {}
-    for obj in objects:
-        lbl = obj["label"]
-        if lbl not in first_per_class:
-            first_per_class[lbl] = obj
+    # first_per_class = {}
+    # for obj in objects:
+    #     lbl = obj["label"]
+    #     if lbl not in first_per_class:
+    #         first_per_class[lbl] = obj
 
     # Build selected_objects in the order of requested class_name_string
-    selected_objects = []
-    for cname in class_name_string:
-        if cname in first_per_class:
-            selected_objects.append(first_per_class[cname])
+    # selected_objects = []
+    # for cname in class_name_string:
+    #     if cname in first_per_class:
+    #         selected_objects.append(first_per_class[cname])
 
     # Default overall values
-    degrees = None
-    horizontal = "center"
-    vertical = "in the middle"
-    depth_category = "unknown distance"
-    bbox = [0, 0, 0, 0]
+    # degrees = None
+    # horizontal = "center"
+    # vertical = "in the middle"
+    # depth_category = "unknown distance"
+    # bbox = [0, 0, 0, 0]
 
     # Overall values for each class_id
-    if selected_objects:
-        first = selected_objects[0]
-        degrees = first.get("degrees")
-        horizontal = first.get("horizontal", "center")
-        vertical = first.get("vertical", "in the middle")
-        depth_category = first.get("depth_category", "unknown distance")
-        bbox = first.get("bbox", [0, 0, 0, 0])
+    # if selected_objects:
+    #     first = selected_objects[0]
+    #     degrees = first.get("degrees")
+    #     horizontal = first.get("horizontal", "center")
+    #     vertical = first.get("vertical", "in the middle")
+    #     depth_category = first.get("depth_category", "unknown distance")
+    #     bbox = first.get("bbox", [0, 0, 0, 0])
 
-    
-    return selected_objects, depth_map, frame, degrees, horizontal, vertical, depth_category, bbox
+    # Get all objects that match any requested class name
+# Get all objects that match any requested class name
+    requested_objects = [obj for obj in objects if obj["label"] in class_name_string]
+    return requested_objects, depth_map, frame
+
 
 
 # convert image to base64
