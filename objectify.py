@@ -1,7 +1,7 @@
 import re
 import torch
 import torch.nn.functional as F
-from transformers import pipeline
+import re
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -117,7 +117,7 @@ def exact_keyword_match(user_text, select):
             keywords = [kw.strip() for kw in v.lower().split(",")]
             for kw in keywords:
                 kw = normalize(kw)
-                if kw in text and k not in matches:
+                if re.search(rf"\b{re.escape(kw)}\b", text) and k not in matches:
                     matches.append(k)
 
         return matches if matches else None

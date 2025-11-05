@@ -99,9 +99,11 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
     # Tracking state
     tracked_objects = {}
     next_object_id = 0
+    speech_queue = []
     tts_thread = None
     last_tts_objects = set()  # Track which objects were in last TTS to avoid interruption
     
+    # Tuning parameters
     MATCH_DISTANCE = 80  # Pixel distance to match detections across frames
     MIN_STABLE_FRAMES = 3  # Frames object must be stable before announcement
     MAX_MISSING_FRAMES = 5  # Frames before removing tracker
@@ -119,13 +121,15 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
         )
 
         cv2.imshow("Detection", annotated_frame)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        key = cv2.waitKey(1) & 0xFF
+        if cv2.getWindowProperty("Detection", cv2.WND_PROP_VISIBLE) < 1:
+            print("\nWindow closed - Exiting detection")
             break
 
         current_time = time.time()
         current_matched_ids = set()
         
-        # Group detections by label
+        # Group detections by label to handle multiple objects of same type
         detections_by_label = defaultdict(list)
         for obj in objects:
             x1, y1, x2, y2 = obj["bbox"]
@@ -141,6 +145,7 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
         for label, detections in detections_by_label.items():
             label_trackers = {k: v for k, v in tracked_objects.items() if v["label"] == label}
             
+            # Greedy matching: pair closest detection-tracker combos
             unmatched_detections = detections.copy()
             unmatched_trackers = set(label_trackers.keys())
             
@@ -167,7 +172,7 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
                 else:
                     break
             
-            # Create new trackers
+            # Create new trackers for unmatched detections
             for det in unmatched_detections:
                 tracked_objects[next_object_id] = create_tracker(det, current_time)
                 current_matched_ids.add(next_object_id)
@@ -180,12 +185,12 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
                 if tracker["missing_frames"] > MAX_MISSING_FRAMES:
                     del tracked_objects[obj_id]
 
-        # Collect objects
+        # Collect objects ready for announcement
         new_objects = []
         moved_objects = []
         
         for obj_id, tracker in tracked_objects.items():
-            # Initial announcement
+            # Initial announcement after stable detection
             if not tracker["announced"] and tracker["stable_frames"] >= MIN_STABLE_FRAMES:
                 new_objects.append(tracker["last_obj"])
                 tracker["announced"] = True
@@ -198,13 +203,14 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
                     tracker["last_announced_pos"] = tracker["position"]
                     tracker["movement_frames"] = 0
 
+        # Handle TTS intelligently
         if new_objects or moved_objects:
             current_speech_objects = set(obj["label"] for obj in new_objects + moved_objects)
             
-            # Only interrupt TTS if objects moved
+            # Only interrupt TTS if we're talking about objects that just moved
             should_interrupt = False
             if tts_thread and tts_thread.is_alive():
-                # Interrupt if TTS object is moving
+                # Interrupt if the moving object is being mentioned in current TTS
                 if current_speech_objects & last_tts_objects:
                     should_interrupt = True
             
@@ -213,7 +219,7 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
                 if tts_thread:
                     tts_thread.join(timeout=0.3)
             
-            # Speak message
+            # Build and speak combined message
             speech = build_detection_speech(new_objects, moved_objects)
             last_tts_objects = current_speech_objects
             
@@ -253,7 +259,7 @@ def update_tracker(tracker, detection, current_time, move_threshold, min_move_fr
     tracker["missing_frames"] = 0
     tracker["last_obj"] = detection["obj"]
     
-    # Track movement
+    # Track stability and movement
     if move_distance > move_threshold:
         tracker["movement_frames"] += 1
         tracker["stable_frames"] = 0
@@ -266,7 +272,7 @@ def build_detection_speech(new_objects, moved_objects):
     """Build natural speech from detected objects"""
     parts = []
     
-    # Group by label to handle multiple objects
+    # Group by label to handle multiples
     new_by_label = defaultdict(list)
     moved_by_label = defaultdict(list)
     
@@ -278,6 +284,9 @@ def build_detection_speech(new_objects, moved_objects):
     # Announce new objects
     for label, objs in new_by_label.items():
         count = len(objs)
+        label_name = "bottles" if count > 1 and label == "bottle" else label
+        if count > 1:
+            label_name = label + "s" if not label.endswith("s") else label
         
         for obj in objs:
             position = obj["position"]
@@ -309,20 +318,15 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
                 break
             command = get_voice_input(duration=5)
         
+        first_iteration = False
         
         # Classify requested object
         class_id = classify_request(command)
 
-        if first_iteration and class_id == "80":
-            print("Trying to locate your object but it is not supported")
-            speak_text("Trying to locate your object but it is not supported")
-            first_iteration = False
-            continue
-        elif class_id == "80":
+        if class_id == "unlisted_object":
             print("Requested object is not supported")
             speak_text("Requested object is not supported")
             continue
-        
 
         class_name_string = [yolo_model.names[int(i)] for i in class_id]
         
@@ -337,5 +341,5 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
             break
     
     reset_mode_state()
-    print("Exited Location Mode")
-    speak_text("Exited Location Mode")
+    print("Exited Mode 1")
+    speak_text("Exited Mode 1")
