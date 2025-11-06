@@ -265,6 +265,7 @@ def update_tracker(tracker, detection, current_time, move_threshold, min_move_fr
                               detection["cy"] - tracker["position"][1])
     
     # Update tracker data
+    old_position = tracker["last_obj"]["position"]  # Store old position description
     tracker["bbox"] = detection["bbox"]
     tracker["position"] = (detection["cx"], detection["cy"])
     tracker["last_seen"] = current_time
@@ -277,8 +278,13 @@ def update_tracker(tracker, detection, current_time, move_threshold, min_move_fr
         tracker["stable_frames"] = 0
     else:
         tracker["stable_frames"] += 1
-        if tracker["movement_frames"] > 0:
-            tracker["movement_frames"] = max(0, tracker["movement_frames"] - 1)
+        # DON'T decrement movement_frames - let it accumulate
+    
+    # Check if position description changed (different region)
+    new_position = detection["obj"]["position"]
+    if tracker["announced"] and old_position != new_position:
+        # Position description changed - force movement announcement
+        tracker["movement_frames"] = min_move_frames  # Set to threshold
 
 def build_detection_speech(new_objects, moved_objects):
     """Build natural speech from detected objects"""
