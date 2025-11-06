@@ -9,7 +9,7 @@ from speechrecog import get_voice_input
 from googleTTS import speak_text
 from mode1 import object_location, reset_mode_state, state
 from mode2 import reading_mode
-from resource_manager import setup_exit_handler, cleanup, register_camera
+from resource_manager import cleanup, register_camera, register_cleanup_handlers
 
 def create_idle_frame(frame):
     """Create dimmed idle display for camera feed"""
@@ -29,10 +29,9 @@ def create_idle_frame(frame):
     
     return idle_frame
 
-
 def main():
     # Setup exit handler first
-    setup_exit_handler()
+    register_cleanup_handlers(exit_key='esc')
     
     # Load AI models
     print("Loading models...")
@@ -54,8 +53,8 @@ def main():
     
     try:
         while True:
-            print("\nPress 'm' to start (Press 'ESC' to exit)")
-            speak_text("Press 'm' to start")
+            print("\nPress 'm' to make a request, 'c' to clear back the to idle, or 'escape' to exit the program.")
+            speak_text("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
             state.mic_ready.clear()
             state.mic_active = False
             

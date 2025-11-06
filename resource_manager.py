@@ -17,7 +17,7 @@ class ResourceManager:
         self.models_loaded = {}
         self.lock = threading.Lock()
         self.cleanup_called = False
-        self.shutting_down = False  
+        self.shutting_down = threading.Event()
     
     def register_camera(self, cap):
         with self.lock:
@@ -126,7 +126,7 @@ class ResourceManager:
             return
         
         self.cleanup_called = True
-        self.shutting_down = True  # Set shutdown flag
+        self.shutting_down.set()        # set a flag to signal the shutdown of all threads
         print("\nCleaning up resources...")
 
         self.cleanup_tts()
@@ -146,8 +146,7 @@ def cleanup():
     """Main cleanup function"""
     resource_manager.cleanup_all()
 
-def setup_exit_handler():
-    """Setup 'esc' key as the main exit handler"""
+def register_cleanup_handlers(exit_key='esc'):
     import atexit
     import signal
     
@@ -163,14 +162,16 @@ def setup_exit_handler():
     signal.signal(signal.SIGTERM, signal_handler)
     signal.signal(signal.SIGINT, signal_handler)
     
-    # Register 'esc' key as main exit
-    def exit_program():
-        print("\n'ESC' pressed - Exiting program...")
+    # Register emergency exit key
+    def emergency_exit():
+        print(f"\n'{exit_key.upper()}' pressed - Emergency exit")
         cleanup()
-        os._exit(0) 
+        os._exit(0)  # Force immediate exit
     
-    keyboard.add_hotkey('esc', exit_program, suppress=True)
+    keyboard.add_hotkey(exit_key, emergency_exit, suppress=True)
     resource_manager.register_keyboard_hook()
+    
+    print(f"Cleanup handlers registered (Press '{exit_key.upper()}' to exit)")
 
 def register_camera(cap):
     resource_manager.register_camera(cap)
@@ -189,7 +190,7 @@ def register_model(name, model):
 
 def is_shutting_down():
     """Check if system is shutting down"""
-    return resource_manager.shutting_down
+    return resource_manager.shutting_down.is_set()
 
 def flush_key_events():
     """Clear out any key events to prevent carry-over from idle or previous loops"""

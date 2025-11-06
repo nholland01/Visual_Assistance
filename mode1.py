@@ -5,7 +5,7 @@ from objectify import classify_request
 from vision import fuse_yolo_midas
 from speechrecog import get_voice_input
 from googleTTS import speak_text, stop_speech
-from resource_manager import register_keyboard_hook
+from resource_manager import register_keyboard_hook, register_tts_thread
 
 # Global state management
 class AppState:
@@ -224,6 +224,7 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
             last_tts_objects = current_speech_objects
             
             tts_thread = threading.Thread(target=speak_text, args=[speech], daemon=True)
+            register_tts_thread(tts_thread)
             tts_thread.start()
 
         time.sleep(0.1)
