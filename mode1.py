@@ -91,6 +91,8 @@ def reset_mode_state():
 def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string):
     """Enhanced detection loop with proper multi-object tracking and TTS management"""
     
+    from resource_manager import is_shutting_down  # Add this import
+    
     state.in_detection = True
     state.stop_requested.clear()
 
@@ -101,20 +103,29 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
     next_object_id = 0
     speech_queue = []
     tts_thread = None
-    last_tts_objects = set()  # Track which objects were in last TTS to avoid interruption
+    last_tts_objects = set()
     
     # Tuning parameters
-    MATCH_DISTANCE = 80  # Pixel distance to match detections across frames
-    MIN_STABLE_FRAMES = 3  # Frames object must be stable before announcement
-    MAX_MISSING_FRAMES = 5  # Frames before removing tracker
-    MOVEMENT_THRESHOLD = 40  # Pixels moved to trigger update
-    MIN_MOVE_FRAMES = 3  # Consecutive frames of movement before announcement
+    MATCH_DISTANCE = 80
+    MIN_STABLE_FRAMES = 3
+    MAX_MISSING_FRAMES = 5
+    MOVEMENT_THRESHOLD = 40
+    MIN_MOVE_FRAMES = 3
 
     while not state.stop_requested.is_set() and not state.cancel_mode.is_set():
+        # CHECK FOR SHUTDOWN FIRST
+        if is_shutting_down():
+            return
+            
         ret, frame = cap.read()
         if not ret:
+            if is_shutting_down():  # Check if camera error is due to shutdown
+                return
             print("Camera error")
             break
+
+        for _ in range(3):
+                cap.grab()
 
         objects, _, annotated_frame = fuse_yolo_midas(
             frame, yolo_model, midas, transform, class_name_string, class_id=class_id
@@ -309,16 +320,28 @@ def build_detection_speech(new_objects, moved_objects):
 def object_location(cap, yolo_model, midas, transform, initial_command):
     """Location mode: continuous object detection until cancelled"""
     
+    from resource_manager import is_shutting_down  # Add this import
+    
     command = initial_command
     first_iteration = True
     
     while not state.cancel_mode.is_set():
+        # CHECK FOR SHUTDOWN
+        if is_shutting_down():
+            return
+            
         if not first_iteration:
             continue_mode = wait_for_mic_in_mode()
             if not continue_mode:
                 break
+            
+            if is_shutting_down():  # Check after waiting
+                return
+                
             command = get_voice_input(duration=5)
         
+        if is_shutting_down():  # Check after voice input
+            return
         
         # Classify requested object
         class_id = classify_request(command)
@@ -333,7 +356,6 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
             speak_text("Requested object is not supported")
             continue
         
-
         class_name_string = [yolo_model.names[int(i)] for i in class_id]
         
         print(f"Locating {class_name_string}")
@@ -343,8 +365,15 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
         detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string)
         reset_state()
         
-        if state.cancel_mode.is_set():
+        if state.cancel_mode.is_set() or is_shutting_down():  # Check shutdown here too
             break
+        
+        first_iteration = False  # Add this line - was missing!
+    
+    reset_mode_state()
+    if not is_shutting_down():  # Only speak if not shutting down
+        print("Exited Mode 1")
+        speak_text("Exited Mode 1")
     
     reset_mode_state()
     print("Exited Mode 1")

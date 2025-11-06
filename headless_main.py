@@ -74,6 +74,9 @@ def main():
                     print("Camera error during idle")
                     return
                 
+                for _ in range(3):
+                    cap.grab()
+                
                 idle_frame = create_idle_frame(frame)
                 cv2.imshow("Detection", idle_frame)
                 
@@ -96,6 +99,10 @@ def main():
                 return
             
             ret, frame = cap.read()
+
+            for _ in range(3):
+                cap.grab()
+
             if ret:
                 processing_frame = frame.copy()
                 h, w = processing_frame.shape[:2]
