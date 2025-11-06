@@ -9,6 +9,7 @@ from speechrecog import get_voice_input
 from googleTTS import speak_text
 from mode1 import object_location, reset_mode_state, state
 from mode2 import reading_mode
+from mode2_5 import describe_scene
 from resource_manager import cleanup, register_camera, register_cleanup_handlers
 
 def create_idle_frame(frame):
@@ -117,11 +118,14 @@ def main():
             if is_shutting_down():
                 return
             
-            if mode == "one":
+            if mode == "1":
                 object_location(cap, yolo_model, midas, transform, command)
                 
-            elif mode == "two":
-                reading_mode(cap, command)
+            elif mode == "2":
+                reading_mode(frame, command)
+
+            elif mode == "2.5":
+                describe_scene(frame)
                 
             elif mode == "null":
                 print("Unclear mode selection, try again")

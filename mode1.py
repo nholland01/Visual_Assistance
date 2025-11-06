@@ -101,7 +101,6 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
     # Tracking state
     tracked_objects = {}
     next_object_id = 0
-    speech_queue = []
     tts_thread = None
     last_tts_objects = set()
     
@@ -302,9 +301,6 @@ def build_detection_speech(new_objects, moved_objects):
     # Announce new objects
     for label, objs in new_by_label.items():
         count = len(objs)
-        label_name = "bottles" if count > 1 and label == "bottle" else label
-        if count > 1:
-            label_name = label + "s" if not label.endswith("s") else label
         
         for obj in objs:
             position = obj["position"]
@@ -371,10 +367,10 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
         detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string)
         reset_state()
         
-        if state.cancel_mode.is_set() or is_shutting_down():  # Check shutdown here too
+        if state.cancel_mode.is_set() or is_shutting_down():
             break
         
-        first_iteration = False  # Add this line - was missing!
+        first_iteration = False 
     
     reset_mode_state()
     if not is_shutting_down():  # Only speak if not shutting down

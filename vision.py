@@ -14,7 +14,7 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 def setup_yolo(weights_path="yolo11n.pt"):
     """Load YOLO model once."""
     yolo_model = YOLO(weights_path)
-    register_model("yolo", yolo_model)  # RESTORED
+    register_model("yolo", yolo_model)
     class_names = yolo_model.names
     return yolo_model, class_names
 
@@ -23,7 +23,7 @@ def setup_midas(model_type="MiDaS_small"):
     """Load MiDaS model and transforms once."""
     midas = torch.hub.load("intel-isl/MiDaS", model_type)
     midas.to(DEVICE).eval()
-    register_model("midas", midas)  # RESTORED
+    register_model("midas", midas)
 
     midas_transforms = torch.hub.load("intel-isl/MiDaS", "transforms")
     if model_type in ["DPT_Large", "DPT_Hybrid"]:

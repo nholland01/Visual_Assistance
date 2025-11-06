@@ -133,8 +133,9 @@ def classify_request(user_text):
     
 #Mode Labels
 label_texts_mode = {
-    "one": "find,locate,detect,where,where's",
-    "two": "read,reading,interpret,say,words",
+    "1": "find,locate,detect,where,where's",
+    "2": "read,reading,interpret,say,words",
+    "2.5": ""
 }
 
 

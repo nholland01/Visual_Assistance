@@ -2,10 +2,9 @@ import time
 from transformers import Qwen3VLForConditionalGeneration, AutoProcessor
 from transformers import logging
 
-from objectify import classify_request, mode_select
-from vision import fuse_yolo_midas, setup_yolo, setup_midas
 from speechrecog import listen_for_command, get_voice_input
 from googleTTS import speak_text
+from resource_manager import register_model
 
 
 def reading_mode(frame, initial_command):
@@ -16,9 +15,11 @@ def reading_mode(frame, initial_command):
     logging.set_verbosity_error()  # only show real errors
 
     # default: Load the model on the available device(s)
-    model = Qwen3VLForConditionalGeneration.from_pretrained(
+    qwen_model = Qwen3VLForConditionalGeneration.from_pretrained(
         "Qwen/Qwen3-VL-2B-Instruct", dtype="auto", device_map="auto"
     )
+
+    register_model("midas", qwen_model)
 
     processor = AutoProcessor.from_pretrained("Qwen/Qwen3-VL-2B-Instruct")
 
@@ -53,10 +54,10 @@ def reading_mode(frame, initial_command):
         return_tensors="pt",
         return_dict=True
     )
-    inputs = inputs.to(model.device)
+    inputs = inputs.to(qwen_model.device)
 
     # Inference with deterministic decoding
-    generated_ids = model.generate(
+    generated_ids = qwen_model.generate(
         **inputs,
         max_new_tokens=512,
         do_sample=False,     # disables randomness
