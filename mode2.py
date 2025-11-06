@@ -2,7 +2,6 @@ import time
 from transformers import Qwen3VLForConditionalGeneration, AutoProcessor
 from transformers import logging
 
-from speechrecog import listen_for_command, get_voice_input
 from googleTTS import speak_text
 from resource_manager import register_model
 
