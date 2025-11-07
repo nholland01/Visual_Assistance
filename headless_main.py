@@ -7,10 +7,13 @@ from objectify import mode_select
 from vision import setup_yolo, setup_midas
 from speechrecog import get_voice_input
 from googleTTS import speak_text
-from mode1 import object_location, reset_mode_state, state
+from mode1 import object_location
 from mode2 import reading_mode
 from mode2_5 import describe_scene
+from mode3 import screenshot
+from mode3_5 import screen_record
 from resource_manager import cleanup, register_camera, register_cleanup_handlers
+from appstate import reset_mode_state, state
 
 def create_idle_frame(frame):
     """Create dimmed idle display for camera feed"""
@@ -56,15 +59,15 @@ def main():
         while True:
             print("\nPress 'm' to make a request, 'c' to clear back the to idle, or 'escape' to exit the program.")
             speak_text("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
-            state.mic_ready.clear()
+            state.m_press.clear()
             state.mic_active = False
             
             time.sleep(0.5)
-            state.mic_ready.clear()
+            state.m_press.clear()
             
             # Idle mode
             from resource_manager import is_shutting_down
-            while not state.mic_ready.is_set():
+            while not state.m_press.is_set():
                 if is_shutting_down():
                     return
                 
@@ -88,7 +91,7 @@ def main():
                 cv2.waitKey(1)
                 time.sleep(0.033)
             
-            state.mic_ready.clear()
+            state.m_press.clear()
             state.mic_active = True
             
             if is_shutting_down():
@@ -126,6 +129,12 @@ def main():
 
             elif mode == "2.5":
                 describe_scene(frame)
+                
+            elif mode == "3":
+                screenshot(cap)
+                
+            elif mode == "3.5":
+                screen_record(cap)
                 
             elif mode == "null":
                 print("Unclear mode selection, try again")

@@ -1,5 +1,7 @@
 __pycache__
 *.pt
 dependencies
+Saved_Images
+Saved_Videos
 .env 
 images

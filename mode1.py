@@ -1,92 +1,12 @@
-import time, threading, keyboard, cv2, math
+import time, threading, cv2, math
 from collections import defaultdict
 
 from objectify import classify_request
 from vision import fuse_yolo_midas
 from speechrecog import get_voice_input
 from googleTTS import speak_text, stop_speech
-from resource_manager import register_keyboard_hook, register_tts_thread
-
-# Global state management
-class AppState:
-    def __init__(self):
-        self.mic_ready = threading.Event()
-        self.stop_requested = threading.Event()
-        self.cancel_mode = threading.Event()  
-        self.in_detection = False
-        self.last_press_time = 0
-        self.lock = threading.Lock()
-        self.mic_active = False
-
-state = AppState()
-
-def on_key_press(event):
-    """Handle keyboard input: 'm' for mic, 'c' to cancel mode"""
-    current_time = time.time()
-    with state.lock:
-        if current_time - state.last_press_time < 0.3:
-            return
-        state.last_press_time = current_time
-
-        if event.name == 'm':
-            if state.in_detection:
-                state.stop_requested.set()
-                print("Stopping detection")
-            state.mic_ready.set()
-                
-        elif event.name == 'c':
-            if state.in_detection:
-                state.stop_requested.set()
-            state.cancel_mode.set()
-            print("Exiting mode, returning to main menu")
-
-keyboard.on_press(on_key_press)
-register_keyboard_hook()
-
-def cleanup():
-    """Release resources - now handled by resource_manager"""
-    from resource_manager import cleanup as rm_cleanup
-    rm_cleanup()
-
-def wait_for_mic():
-    """Wait for initial 'm' press to start"""
-    print("\nPress 'm' to start (Ctrl+C to exit)")
-    speak_text("Press 'm' to start")
-    state.mic_ready.clear()
-    state.mic_active = False  
-
-    while not state.mic_ready.is_set():
-        state.mic_ready.wait(timeout=0.5)
-    
-    state.mic_ready.clear()
-    state.mic_active = True
-
-def wait_for_mic_in_mode():
-    """Wait for 'm' press while in location mode"""
-    if state.mic_ready.is_set():
-        state.mic_ready.clear()
-        return True
-    
-    print("\nPress 'm' for new command, 'c' to exit mode")
-    speak_text("Press 'm' for new command, or 'c' to exit mode")
-    
-    while not state.mic_ready.is_set() and not state.cancel_mode.is_set():
-        state.mic_ready.wait(timeout=0.5)
-    
-    state.mic_ready.clear()
-    return not state.cancel_mode.is_set()
-
-def reset_state():
-    """Reset between detections"""
-    state.in_detection = False
-    state.stop_requested.clear()
-
-def reset_mode_state():
-    """Reset when exiting mode"""
-    state.in_detection = False
-    state.stop_requested.clear()
-    state.cancel_mode.clear()
-    state.mic_ready.clear()
+from resource_manager import register_tts_thread
+from appstate import reset_state, reset_mode_state, wait_for_m_in_mode, state
 
 def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string):
     """Enhanced detection loop with proper multi-object tracking and TTS management"""
@@ -131,7 +51,6 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
         )
 
         cv2.imshow("Detection", annotated_frame)
-        key = cv2.waitKey(1) & 0xFF
         if cv2.getWindowProperty("Detection", cv2.WND_PROP_VISIBLE) < 1:
             print("\nWindow closed - Exiting detection")
             break
@@ -333,7 +252,7 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
             return
             
         if not first_iteration:
-            continue_mode = wait_for_mic_in_mode()
+            continue_mode = wait_for_m_in_mode()
             if not continue_mode:
                 break
             

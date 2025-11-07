@@ -3,6 +3,7 @@ from transformers import logging
 
 from googleTTS import speak_text
 from resource_manager import register_model
+from appstate import state
 
 def describe_scene(frame):
     """Mode 2.5: Describe Scene"""

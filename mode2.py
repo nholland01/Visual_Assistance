@@ -4,11 +4,13 @@ from transformers import logging
 
 from googleTTS import speak_text
 from resource_manager import register_model
+from appstate import state
 
 
 def reading_mode(frame, initial_command):
     """Mode 2: Reading Mode"""
     
+    # while 
     command = initial_command
 
     logging.set_verbosity_error()  # only show real errors
