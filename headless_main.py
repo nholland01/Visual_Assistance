@@ -121,7 +121,7 @@ def main():
                 object_location(cap, yolo_model, midas, transform, command)
                 
             elif mode == "two":
-                reading_mode(cap, command)
+                reading_mode(frame, command)
                 
             elif mode == "null":
                 print("Unclear mode selection, try again")
