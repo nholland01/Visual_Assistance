@@ -1,4 +1,6 @@
-import time, threading, keyboard, cv2, math
+import time, threading, cv2, math
+
+from pynput import keyboard
 from collections import defaultdict
 
 from objectify import classify_request
@@ -40,7 +42,16 @@ def on_key_press(event):
             state.cancel_mode.set()
             print("Exiting mode, returning to main menu")
 
-keyboard.on_press(on_key_press)
+def on_key_press(key):
+    try:
+        if hasattr(key,'char') and key.char:
+            print(f"Key pressed: {key.char}")
+    except AttributeError:
+        print(f"Special key pressed {key}")
+
+listener = keyboard.Listener(on_press=on_key_press)
+listener.start()
+
 register_keyboard_hook()
 
 def cleanup():

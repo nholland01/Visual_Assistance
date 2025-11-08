@@ -1,6 +1,6 @@
 import cv2
 import pygame
-import keyboard
+from pynput import keyboard
 import torch
 import gc
 import sys
@@ -149,12 +149,12 @@ def cleanup():
 def register_cleanup_handlers(exit_key='esc'):
     import atexit
     import signal
-    
-    # Register for normal exit
-    atexit.register(cleanup)
-    
-    # Register signal handlers
-    def signal_handler(sig, frame):
+    from pynput import keyboard
+    import os
+
+    atexit.register(cleanup) # register for normal exit
+
+    def signal_handler(sig):
         print(f"\nReceived signal {sig}")
         cleanup()
         sys.exit(0)
