@@ -164,9 +164,17 @@ def register_cleanup_handlers(exit_key='esc'):
     
     # Register emergency exit key
     def emergency_exit():
-        print(f"\n'{exit_key.upper()}' pressed - Emergency exit")
+        print(f"\n'{exit_key.upper()}' pressed - Exiting...")
+        resource_manager.shutting_down.set()  # Set shutdown flag first
+        
+        # Give a moment for threads to see the flag
+        time.sleep(0.1)
+        
+        # Clean up gracefully
         cleanup()
-        os._exit(0)  # Force immediate exit
+        
+        # Use sys.exit instead of os._exit to allow proper cleanup
+        sys.exit(0)
     
     keyboard.add_hotkey(exit_key, emergency_exit, suppress=True)
     resource_manager.register_keyboard_hook()
