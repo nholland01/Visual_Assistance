@@ -7,7 +7,7 @@ from objectify import classify_request
 from vision import fuse_yolo_midas
 from speechrecog import get_voice_input
 from googleTTS import speak_text, stop_speech
-from resource_manager import register_keyboard_hook, register_tts_thread
+from resource_manager import register_tts_thread, cleanup_models, is_shutting_down
 
 # Global state management
 class AppState:
@@ -22,37 +22,36 @@ class AppState:
 
 state = AppState()
 
-def on_key_press(event):
+def on_key_press(key):
     """Handle keyboard input: 'm' for mic, 'c' to cancel mode"""
     current_time = time.time()
+    
     with state.lock:
         if current_time - state.last_press_time < 0.3:
             return
         state.last_press_time = current_time
 
-        if event.name == 'm':
-            if state.in_detection:
-                state.stop_requested.set()
-                print("Stopping detection")
-            state.mic_ready.set()
-                
-        elif event.name == 'c':
-            if state.in_detection:
-                state.stop_requested.set()
-            state.cancel_mode.set()
-            print("Exiting mode, returning to main menu")
+        try:
+            # Handle character keys
+            if hasattr(key, 'char') and key.char:
+                if key.char == 'm':
+                    if state.in_detection:
+                        state.stop_requested.set()
+                        print("Stopping detection")
+                    state.mic_ready.set()
+                    
+                elif key.char == 'c':
+                    if state.in_detection:
+                        state.stop_requested.set()
+                    state.cancel_mode.set()
+                    print("Exiting mode, returning to main menu")
+                    cleanup_models()
+        except AttributeError:
+            pass
 
-def on_key_press(key):
-    try:
-        if hasattr(key,'char') and key.char:
-            print(f"Key pressed: {key.char}")
-    except AttributeError:
-        print(f"Special key pressed {key}")
-
+# Create and start the keyboard listener
 listener = keyboard.Listener(on_press=on_key_press)
 listener.start()
-
-register_keyboard_hook()
 
 def cleanup():
     """Release resources - now handled by resource_manager"""
@@ -101,8 +100,6 @@ def reset_mode_state():
 
 def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string):
     """Enhanced detection loop with proper multi-object tracking and TTS management"""
-    
-    from resource_manager import is_shutting_down  # Add this import
     
     state.in_detection = True
     state.stop_requested.clear()
@@ -337,8 +334,6 @@ def build_detection_speech(new_objects, moved_objects):
 def object_location(cap, yolo_model, midas, transform, initial_command):
     """Location mode: continuous object detection until cancelled"""
     
-    from resource_manager import is_shutting_down  # Add this import
-    
     command = initial_command
     first_iteration = True
     
@@ -385,13 +380,9 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
         if state.cancel_mode.is_set() or is_shutting_down():  # Check shutdown here too
             break
         
-        first_iteration = False  # Add this line - was missing!
+        first_iteration = False
     
     reset_mode_state()
     if not is_shutting_down():  # Only speak if not shutting down
         print("Exited Mode 1")
         speak_text("Exited Mode 1")
-    
-    reset_mode_state()
-    print("Exited Mode 1")
-    speak_text("Exited Mode 1")

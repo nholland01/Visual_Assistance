@@ -13,7 +13,7 @@ class ResourceManager:
         self.camera_captures = []
         self.tts_threads = []
         self.pygame_initialized = False
-        self.keyboard_hooked = False
+        self.keyboard_listener = None  # Changed: store pynput listener
         self.models_loaded = {}
         self.lock = threading.Lock()
         self.cleanup_called = False
@@ -32,9 +32,9 @@ class ResourceManager:
         with self.lock:
             self.pygame_initialized = True
 
-    def register_keyboard_hook(self):
+    def register_keyboard_listener(self, listener):  # Changed: register listener
         with self.lock:
-            self.keyboard_hooked = True
+            self.keyboard_listener = listener
     
     def register_model(self, name, model):
         with self.lock:
@@ -97,9 +97,9 @@ class ResourceManager:
 
     def cleanup_keyboard(self):
         try:
-            if self.keyboard_hooked:
-                keyboard.unhook_all()
-                self.keyboard_hooked = False
+            if self.keyboard_listener:
+                self.keyboard_listener.stop()
+                self.keyboard_listener = None
 
         except Exception as e:
             print(f"Keyboard cleanup warning: {e}")
@@ -146,15 +146,16 @@ def cleanup():
     """Main cleanup function"""
     resource_manager.cleanup_all()
 
+def cleanup_models():
+    resource_manager.cleanup_models()
+
 def register_cleanup_handlers(exit_key='esc'):
     import atexit
     import signal
-    from pynput import keyboard
-    import os
 
     atexit.register(cleanup) # register for normal exit
 
-    def signal_handler(sig):
+    def signal_handler(sig, frame):
         print(f"\nReceived signal {sig}")
         cleanup()
         sys.exit(0)
@@ -162,24 +163,23 @@ def register_cleanup_handlers(exit_key='esc'):
     signal.signal(signal.SIGTERM, signal_handler)
     signal.signal(signal.SIGINT, signal_handler)
     
-    # Register emergency exit key
-    def emergency_exit():
-        print(f"\n'{exit_key.upper()}' pressed - Exiting...")
-        resource_manager.shutting_down.set()  # Set shutdown flag first
-        
-        # Give a moment for threads to see the flag
-        time.sleep(0.1)
-        
-        # Clean up gracefully
-        cleanup()
-        
-        # Use sys.exit instead of os._exit to allow proper cleanup
-        sys.exit(0)
+    # Register emergency exit key using pynput
+    def on_press(key):
+        try:
+            # Check for escape key
+            if key == keyboard.Key.esc:
+                print(f"\n'ESC' pressed - Exiting...")
+                # Just set the shutdown flag, let main thread handle cleanup
+                resource_manager.shutting_down.set()
+        except AttributeError:
+            pass
     
-    keyboard.add_hotkey(exit_key, emergency_exit, suppress=True)
-    resource_manager.register_keyboard_hook()
+    # Create and start the listener
+    listener = keyboard.Listener(on_press=on_press)
+    listener.start()
+    resource_manager.register_keyboard_listener(listener)
     
-    print(f"Cleanup handlers registered (Press '{exit_key.upper()}' to exit)")
+    print(f"Cleanup handlers registered (Press 'ESC' to exit)")
 
 def register_camera(cap):
     resource_manager.register_camera(cap)
@@ -191,7 +191,8 @@ def register_pygame():
     resource_manager.register_pygame()
 
 def register_keyboard_hook():
-    resource_manager.register_keyboard_hook()
+    """Deprecated - use register_keyboard_listener instead"""
+    pass
 
 def register_model(name, model):
     resource_manager.register_model(name, model)
@@ -202,12 +203,6 @@ def is_shutting_down():
 
 def flush_key_events():
     """Clear out any key events to prevent carry-over from idle or previous loops"""
-    try:
-        # Reset
-        while keyboard.is_pressed('m') or keyboard.is_pressed('c'):
-            time.sleep(0.05)
-        # Clear
-        keyboard._pressed_events.clear()
-        keyboard._physically_pressed_keys.clear()
-    except Exception:
-        pass
+    # Note: pynput doesn't have direct event clearing like keyboard library
+    # This function is kept for compatibility but may not work as expected
+    pass

@@ -9,7 +9,7 @@ from speechrecog import get_voice_input
 from googleTTS import speak_text
 from mode1 import object_location, reset_mode_state, state
 from mode2 import reading_mode
-from resource_manager import cleanup, register_camera, register_cleanup_handlers
+from resource_manager import cleanup, register_camera, register_cleanup_handlers, is_shutting_down
 
 def create_idle_frame(frame):
     """Create dimmed idle display for camera feed"""
@@ -53,7 +53,12 @@ def main():
     
     try:
         while True:
-            print("\nPress 'm' to make a request, 'c' to clear back the to idle, or 'escape' to exit the program.")
+            # Check for shutdown at the start of main loop
+            if is_shutting_down():
+                print("Shutdown requested, exiting main loop")
+                break
+                
+            print("\nPress 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
             speak_text("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
             state.mic_ready.clear()
             state.mic_active = False
@@ -62,9 +67,9 @@ def main():
             state.mic_ready.clear()
             
             # Idle mode
-            from resource_manager import is_shutting_down
             while not state.mic_ready.is_set():
                 if is_shutting_down():
+                    print("Shutdown during idle mode")
                     return
                 
                 ret, frame = cap.read()
@@ -84,7 +89,11 @@ def main():
                     print("\nWindow closed - Exiting...")
                     return
                 
-                cv2.waitKey(1)
+                key = cv2.waitKey(1)
+                if key == 27:  # ESC key in OpenCV
+                    print("\nESC pressed in OpenCV window - Exiting...")
+                    return
+                
                 time.sleep(0.033)
             
             state.mic_ready.clear()
@@ -132,7 +141,8 @@ def main():
             reset_mode_state()
     
     finally:
-        # Clean up resources
+        # Clean up resources - will be called from main thread
+        print("Main loop ended, cleaning up...")
         cleanup()
         total_time = time.time() - start_time
         print(f"Total runtime: {total_time:.2f}s")
