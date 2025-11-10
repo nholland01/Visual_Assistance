@@ -1,6 +1,7 @@
-import threading, time, keyboard
+import threading, time, keyboard, cv2
+import numpy as np
 
-from googleTTS import speak_text
+from googleTTS import speak_text, stop_speech
 from resource_manager import register_keyboard_hook
 
 # Global state management
@@ -26,6 +27,9 @@ def on_key_or_n_press(event):
         if current_time - state.last_press_time < 0.3:
             return
         state.last_press_time = current_time
+
+        # STOP TTS IMMEDIATELY ON ANY KEY PRESS
+        stop_speech()
 
         if event.name == 'm':
             if state.in_detection:
@@ -77,6 +81,12 @@ def wait_for_m_in_mode(mode):
     if mode == "1":
         print("\nPress 'm' for new command, 'c' to exit mode")
         speak_text("Press 'm' for new command, or 'c' to exit mode")
+    elif mode == "2":
+        print("\nPress 'm' to read text from camera, 'c' to exit mode")
+        speak_text("Press 'm' to read text from camera, or 'c' to exit mode")
+    elif mode == "2.5":
+        print("\nPress 'm' to describe scene, 'c' to exit mode")
+        speak_text("Press 'm' to describe scene, or 'c' to exit mode")
     elif mode == "3":
         print("Press 'm' to take a screenshot")
         speak_text("Press 'm' to take a screenshot")
@@ -86,6 +96,69 @@ def wait_for_m_in_mode(mode):
     
     while not state.m_press.is_set() and not state.cancel_mode.is_set():
         state.m_press.wait(timeout=0.5)
+    
+    state.m_press.clear()
+    return not state.cancel_mode.is_set()
+
+def wait_for_m_with_live_feed(cap, mode, prompt_text=None):
+    """Wait for 'm' press while showing live camera feed"""
+    from resource_manager import is_shutting_down
+    
+    if state.m_press.is_set():
+        state.m_press.clear()
+        return True
+    
+    # Show prompt if provided
+    if prompt_text:
+        print(prompt_text)
+        speak_text(prompt_text)
+    
+    # Live feed loop
+    while not state.m_press.is_set() and not state.cancel_mode.is_set():
+        if is_shutting_down():
+            return False
+        
+        ret, frame = cap.read()
+        if not ret:
+            if is_shutting_down():
+                return False
+            print("Camera error during wait")
+            return False
+        
+        # Flush buffer for fresh frames
+        for _ in range(3):
+            cap.grab()
+        
+        # Add overlay text
+        display_frame = frame.copy()
+        h, w = display_frame.shape[:2]
+        
+        # Semi-transparent overlay at top
+        overlay = display_frame.copy()
+        cv2.rectangle(overlay, (0, 0), (w, 80), (0, 0, 0), -1)
+        cv2.addWeighted(overlay, 0.5, display_frame, 0.5, 0, display_frame)
+        
+        # Mode-specific text
+        if mode == "2":
+            text = "READING MODE - Press 'M' to capture"
+        elif mode == "2.5":
+            text = "SCENE DESCRIPTION - Press 'M' to capture"
+        elif mode == "3":
+            text = "SCREENSHOT MODE - Press 'M' to capture"
+        else:
+            text = "Press 'M' to capture"
+        
+        cv2.putText(display_frame, text, (20, 50), 
+                   cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+        
+        cv2.imshow("Detection", display_frame)
+        
+        if cv2.getWindowProperty("Detection", cv2.WND_PROP_VISIBLE) < 1:
+            print("\nWindow closed - Exiting...")
+            return False
+        
+        cv2.waitKey(1)
+        time.sleep(0.033)  # ~30fps
     
     state.m_press.clear()
     return not state.cancel_mode.is_set()

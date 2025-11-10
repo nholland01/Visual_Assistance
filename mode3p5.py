@@ -5,7 +5,7 @@ from speechrecog import listen_for_command
 from googleTTS import speak_text
 from appstate import wait_for_m_in_mode, y_or_n, state, reset_mode_state
 
-folder_path = r"C:\Users\noahb\OneDrive\Documents\Senior Design\Visual_Assistance\Saved_Videos"
+folder_path = r"Saved_Videos"
 
 def screen_record(cap):
     """Video recording mode: record and save videos"""
@@ -20,8 +20,8 @@ def screen_record(cap):
             return
         
         # Wait for 'm' press to start recording
-        print("Press 'm' to start recording")
-        speak_text("Press 'm' to start recording")
+        print("Press 'm' to start recording, or 'c' to exit mode")
+        speak_text("Press 'm' to start recording, or 'c' to exit mode")
         
         continue_mode = wait_for_m_in_mode("3.5")
         if not continue_mode or is_shutting_down():
@@ -33,7 +33,7 @@ def screen_record(cap):
         ret, frame = cap.read()
         if not ret:
             print("Recording Error: Could not capture frame")
-            speak_text("Recording Error")
+            speak_text("Recording Error: Could not capture frame")
             continue
         
         frame_size = (frame.shape[1], frame.shape[0])
@@ -44,10 +44,12 @@ def screen_record(cap):
         out = cv2.VideoWriter(temp_path, fourcc, fps, frame_size)
         
         print("Recording started. Press 'm' to stop recording")
-        speak_text("Press 'm' to stop recording")
+        speak_text("Recording started. Press 'm' to stop recording")
         
         state.m_press.clear()
         recording = True
+        start_time = time.time()
+        frame_count = 0
         
         # Recording loop
         while recording and not state.cancel_mode.is_set():
@@ -58,15 +60,37 @@ def screen_record(cap):
             ret, frame = cap.read()
             if not ret:
                 print("Recording Error: Lost camera feed")
+                speak_text("Recording Error: Lost camera feed")
                 break
             
+            # Add recording indicator to frame
+            display_frame = frame.copy()
+            h, w = display_frame.shape[:2]
+            
+            # Red recording dot
+            cv2.circle(display_frame, (30, 30), 15, (0, 0, 255), -1)
+            
+            # Duration text
+            duration = int(time.time() - start_time)
+            mins = duration // 60
+            secs = duration % 60
+            time_text = f"REC {mins:02d}:{secs:02d}"
+            cv2.putText(display_frame, time_text, (60, 40), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            
+            cv2.imshow("Detection", display_frame)
+            cv2.waitKey(1)
+            
+            # Write original frame (without overlay) to video
             out.write(frame)
+            frame_count += 1
             
             # Check if 'm' pressed to stop
             if state.m_press.is_set():
                 state.m_press.clear()
                 recording = False
-                print("Recording stopped")
+                duration = time.time() - start_time
+                print(f"Recording stopped. Duration: {duration:.1f}s, Frames: {frame_count}")
                 speak_text("Recording stopped")
             
             time.sleep(1/fps)
@@ -75,6 +99,17 @@ def screen_record(cap):
         
         if is_shutting_down():
             return
+        
+        # Only proceed with naming if we actually recorded something
+        if frame_count == 0:
+            print("No frames recorded, discarding")
+            speak_text("No frames recorded")
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except:
+                    pass
+            continue
         
         print("What would you like to name this video?")
         speak_text("What would you like to name this video?")
@@ -89,6 +124,11 @@ def screen_record(cap):
             
             if is_shutting_down():
                 return
+            
+            if not command or command.strip() == "":
+                print("No name detected. Please say a name.")
+                speak_text("No name detected. Please say a name.")
+                continue
             
             print(f"You are naming the video: '{command}'. Press 'y' to confirm, 'n' to retry")
             speak_text(f"You are naming the video: {command}. Press 'y' to confirm, 'n' to retry")
