@@ -13,4 +13,6 @@ pip install sounddevice
 pip install gtts
 pip install pygame
 pip install timm
+pip install accelerate
+pip install huggingface_hub[hf_xet] (Optional)
 ```

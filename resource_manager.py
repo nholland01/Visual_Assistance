@@ -1,12 +1,6 @@
-import cv2
-import pygame
+import cv2, pygame, torch, gc, sys, threading, os, time
+
 from pynput import keyboard
-import torch
-import gc
-import sys
-import threading
-import os
-import time
 
 class ResourceManager:
     def __init__(self):

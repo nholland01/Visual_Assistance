@@ -7,9 +7,13 @@ from objectify import mode_select
 from vision import setup_yolo, setup_midas
 from speechrecog import get_voice_input
 from googleTTS import speak_text
-from mode1 import object_location, reset_mode_state, state
+from mode1 import object_location
 from mode2 import reading_mode
-from resource_manager import cleanup, register_camera, register_cleanup_handlers, is_shutting_down
+from mode2p5 import describe_scene
+from mode3 import screenshot
+from mode3p5 import screen_record
+from resource_manager import cleanup, register_camera, register_cleanup_handlers
+from appstate import reset_mode_state, state
 
 def create_idle_frame(frame):
     """Create dimmed idle display for camera feed"""
@@ -52,22 +56,20 @@ def main():
     print("Camera ready\n")
     
     try:
+        first_loop = True
+        
         while True:
-            # Check for shutdown at the start of main loop
-            if is_shutting_down():
-                print("Shutdown requested, exiting main loop")
-                break
-                
-            print("\nPress 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
-            speak_text("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
-            state.mic_ready.clear()
+            from resource_manager import is_shutting_down
+            
+            # Reset state for new cycle
+            state.m_press.clear()
             state.mic_active = False
-            
             time.sleep(0.5)
-            state.mic_ready.clear()
+            state.m_press.clear()
             
-            # Idle mode
-            while not state.mic_ready.is_set():
+            # Idle mode - wait for frame to load first
+            frame_loaded = False
+            while not state.m_press.is_set():
                 if is_shutting_down():
                     print("Shutdown during idle mode")
                     return
@@ -79,6 +81,7 @@ def main():
                     print("Camera error during idle")
                     return
                 
+                # Flush buffer
                 for _ in range(3):
                     cap.grab()
                 
@@ -89,14 +92,19 @@ def main():
                     print("\nWindow closed - Exiting...")
                     return
                 
-                key = cv2.waitKey(1)
-                if key == 27:  # ESC key in OpenCV
-                    print("\nESC pressed in OpenCV window - Exiting...")
-                    return
+                cv2.waitKey(1)
                 
-                time.sleep(0.033)
+                # Only give initial prompt after first frame is displayed
+                if first_loop and not frame_loaded:
+                    frame_loaded = True
+                    time.sleep(0.1)  # Small delay to ensure frame is rendered
+                    print("\nPress 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
+                    speak_text("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
+                    first_loop = False
+                
+                time.sleep(0.033)  # ~30fps
             
-            state.mic_ready.clear()
+            state.m_press.clear()
             state.mic_active = True
             
             if is_shutting_down():
@@ -109,6 +117,7 @@ def main():
             
             ret, frame = cap.read()
 
+            # Flush buffer
             for _ in range(3):
                 cap.grab()
 
@@ -126,11 +135,20 @@ def main():
             if is_shutting_down():
                 return
             
-            if mode == "one":
+            if mode == "1":
                 object_location(cap, yolo_model, midas, transform, command)
                 
-            elif mode == "two":
-                reading_mode(frame, command)
+            elif mode == "2":
+                reading_mode(cap, command)
+
+            elif mode == "2.5":
+                describe_scene(cap)
+                
+            elif mode == "3":
+                screenshot(cap)
+                
+            elif mode == "3.5":
+                screen_record(cap)
                 
             elif mode == "null":
                 print("Unclear mode selection, try again")
