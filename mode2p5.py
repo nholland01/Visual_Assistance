@@ -19,7 +19,6 @@ def describe_scene(cap):
 
     # Load model once for the entire mode session
     print("Loading scene description model...")
-    speak_text("Loading scene description model")
 
     qwen_model = Qwen3VLForConditionalGeneration.from_pretrained(
         "Qwen/Qwen3-VL-2B-Instruct", dtype="auto", device_map="auto"
@@ -70,7 +69,7 @@ def describe_scene(cap):
                             "type": "text",
                             "text": (
                                 "You are a description engine helping a visually impaired person understand their surroundings. "
-                                "Describe what you see in the image in clear, concise terms. "
+                                "Describe what you see in the image in two clear and concise sentences. "
                                 "Focus on objects, people, activities, and spatial relationships. "
                                 "Do not mention colors in your description. "
                                 "Be direct and informative without unnecessary preamble."

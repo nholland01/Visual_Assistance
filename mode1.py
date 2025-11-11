@@ -250,7 +250,7 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
             return
             
         if not first_iteration:
-            continue_mode = wait_for_m_in_mode()
+            continue_mode = wait_for_m_in_mode("1", cap)
             if not continue_mode:
                 break
             

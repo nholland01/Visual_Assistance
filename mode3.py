@@ -2,7 +2,8 @@ import cv2, os, re
 
 from speechrecog import listen_for_command
 from googleTTS import speak_text
-from appstate import wait_for_m_with_live_feed, y_or_n, state, reset_mode_state
+from appstate import wait_for_m_with_live_feed, state, reset_mode_state
+from datetime import datetime
 
 folder_path = r"Saved_Images"
 
@@ -11,15 +12,15 @@ def screenshot(cap):
     
     from resource_manager import is_shutting_down
     
-    print("\nEntered Screenshot Mode")
-    speak_text("Entered Screenshot Mode")
+    print("\nEntered picture mode.")
+    speak_text("Entered picture mode.")
     
     while not state.cancel_mode.is_set():
         if is_shutting_down():
             return
         
         # Wait for 'm' press with live camera feed
-        prompt = "Press 'm' to take a screenshot, or 'c' to exit mode"
+        prompt = "Press 'm' to take a picture, or 'c' to exit mode"
         continue_mode = wait_for_m_with_live_feed(cap, "3", prompt)
         
         if not continue_mode or is_shutting_down():
@@ -33,69 +34,33 @@ def screenshot(cap):
             ret, frame = cap.read()
         
         if not ret:
-            print("Screenshot Error: Could not capture frame")
-            speak_text("Screenshot Error: Could not capture frame")
+            print("Capture Error: Could not capture the frame from the camera.")
+            speak_text("Capture Error: Could not capture the frame from the camera.")
             continue
+
+        now = datetime.now()
+        timestamp_str = now.strftime("%Y-%m-%d_%H-%M-%S")
+        filename = f"{timestamp_str}.jpg"
+
+        # Save image
+        full_path = os.path.join(folder_path, filename)
+        os.makedirs(folder_path, exist_ok=True)
         
-        print("Screenshot captured. What would you like to name it?")
-        speak_text("Screenshot captured. What would you like to name it?")
+        success = cv2.imwrite(full_path, frame)
+        if success:
+            print(f"Image Saved")
+            speak_text(f"Image Saved")
+        else:
+            print(f"Failed to save image to {folder_path}")
+            speak_text("Failed to save image")
         
-        # Name confirmation loop
-        confirmed = False
-        while not confirmed and not state.cancel_mode.is_set():
-            if is_shutting_down():
-                return
-            
-            # Get name from voice
-            command = listen_for_command(duration=5)
-            
-            if is_shutting_down():
-                return
-            
-            if not command or command.strip() == "":
-                print("No name detected. Please say a name.")
-                speak_text("No name detected. Please say a name.")
-                continue
-            
-            print(f"You are naming the image: '{command}'. Press 'y' to confirm, 'n' to retry")
-            speak_text(f"You are naming the image: {command}. Press 'y' to confirm, 'n' to retry")
-            
-            response = y_or_n()
-            
-            if response == 'y':
-                # Clean filename
-                command = command.lower()
-                command = re.sub(r'[^a-z0-9]+', '_', command)
-                command = command.strip('_')
-                
-                if not command:
-                    command = "screenshot"
-                
-                # Save image
-                os.makedirs(folder_path, exist_ok=True)
-                save_path = get_unique_filename(folder_path, command)
-                
-                success = cv2.imwrite(save_path, frame)
-                if success:
-                    print(f"Image saved to {save_path}")
-                    speak_text(f"Image saved as {command}")
-                else:
-                    print(f"Failed to save image to {save_path}")
-                    speak_text("Failed to save image")
-                
-                confirmed = True
-                
-            elif response == 'n':
-                print("Please say a new name")
-                speak_text("Please say a new name")
-            
-            if is_shutting_down():
-                return
+        print("Picture captured.")
+        speak_text("Picture captured.")
     
     reset_mode_state()
     if not is_shutting_down():
-        print("Exited Screenshot Mode")
-        speak_text("Exited Screenshot Mode")
+        print("Exited Picture mode")
+        speak_text("Exited picture mode")
 
 def get_unique_filename(directory, base_name, ext=".jpg"):
     """Return a unique filename by appending a number if needed"""

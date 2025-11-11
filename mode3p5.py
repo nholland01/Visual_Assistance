@@ -3,7 +3,7 @@ import time
 
 from speechrecog import listen_for_command
 from googleTTS import speak_text
-from appstate import wait_for_m_in_mode, y_or_n, state, reset_mode_state
+from appstate import wait_for_m_in_mode, state, reset_mode_state
 
 folder_path = r"Saved_Videos"
 

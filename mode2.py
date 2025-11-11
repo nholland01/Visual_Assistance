@@ -19,7 +19,6 @@ def reading_mode(cap, initial_command):
 
     # Load model once for the entire mode session
     print("Loading reading model...")
-    speak_text("Loading reading model")
     
     qwen_model = Qwen3VLForConditionalGeneration.from_pretrained(
         "Qwen/Qwen3-VL-2B-Instruct", dtype="auto", device_map="auto"
