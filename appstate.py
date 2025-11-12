@@ -7,15 +7,12 @@ from googleTTS import speak_text, stop_speech
 # Global state management
 class AppState:
     def __init__(self):
-        self.m_press = threading.Event()
-        self.y_or_n_press = threading.Event()
-        self.y_pressed = threading.Event()
-        self.n_pressed = threading.Event()
+        self.m_press = threading.Event()        # threading.Event() is just a flag to communicate between threads. Can be set or cleared
         self.stop_requested = threading.Event()
         self.cancel_mode = threading.Event()  
         self.in_detection = False
         self.last_press_time = 0
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()    # Only one thread can access shared resources at a time
         self.mic_active = False
 
 state = AppState()
@@ -197,6 +194,3 @@ def reset_mode_state():
     state.stop_requested.clear()
     state.cancel_mode.clear()
     state.m_press.clear()
-    state.y_or_n_press.clear()
-    state.y_pressed.clear()
-    state.n_pressed.clear()

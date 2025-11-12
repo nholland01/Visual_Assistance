@@ -54,7 +54,7 @@ def reading_mode(cap, initial_command):
             h, w = processing_frame.shape[:2]
             cv2.putText(processing_frame, "Processing text...", 
                        (w//2 - 150, h//2), cv2.FONT_HERSHEY_SIMPLEX, 
-                       1.0, (0, 255, 255), 2)
+                       1.0, (255, 0, 100), 2)
             cv2.imshow("Detection", processing_frame)
             cv2.waitKey(1)
             

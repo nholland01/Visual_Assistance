@@ -76,7 +76,7 @@ def screen_record(cap):
             secs = duration % 60
             time_text = f"REC {mins:02d}:{secs:02d}"
             cv2.putText(display_frame, time_text, (60, 40), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 100), 2)
             
             cv2.imshow("Detection", display_frame)
             cv2.waitKey(1)

@@ -6,9 +6,10 @@ from collections import defaultdict
 from objectify import classify_request
 from vision import fuse_yolo_midas
 from speechrecog import get_voice_input
-from googleTTS import speak_text, stop_speech
+from googleTTS import speak_text_threaded, stop_speech
 from resource_manager import register_tts_thread, is_shutting_down
 from appstate import reset_state, reset_mode_state, wait_for_m_in_mode, state
+from vision import setup_yolo, setup_midas
 
 def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string):
     """Enhanced detection loop with proper multi-object tracking and TTS management"""
@@ -31,20 +32,15 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
     MOVEMENT_THRESHOLD = 40
     MIN_MOVE_FRAMES = 3
 
-    while not state.stop_requested.is_set() and not state.cancel_mode.is_set():
-        # CHECK FOR SHUTDOWN FIRST
-        if is_shutting_down():
-            return
+    while not state.stop_requested.is_set() and not state.cancel_mode.is_set() and not is_shutting_down():
             
         ret, frame = cap.read()
         if not ret:
-            if is_shutting_down():  # Check if camera error is due to shutdown
-                return
             print("Camera error")
             break
 
         for _ in range(3):
-                cap.grab()
+            cap.grab()
 
         objects, _, annotated_frame = fuse_yolo_midas(
             frame, yolo_model, midas, transform, class_name_string, class_id=class_id
@@ -152,7 +148,7 @@ def detection_loop(cap, yolo_model, midas, transform, class_id, class_name_strin
             speech = build_detection_speech(new_objects, moved_objects)
             last_tts_objects = current_speech_objects
             
-            tts_thread = threading.Thread(target=speak_text, args=[speech], daemon=True)
+            tts_thread = threading.Thread(target=speak_text_threaded, args=[speech], daemon=True)
             register_tts_thread(tts_thread)
             tts_thread.start()
 
@@ -238,9 +234,14 @@ def build_detection_speech(new_objects, moved_objects):
     
     return ". ".join(parts)
 
-def object_location(cap, yolo_model, midas, transform, initial_command):
+def object_location(cap, initial_command):
     """Location mode: continuous object detection until cancelled"""
-    
+        
+    # Load models
+    print("Loading models...")
+    yolo_model, _ = setup_yolo("yolo11n.pt")
+    midas, transform = setup_midas("MiDaS_small")
+
     command = initial_command
     first_iteration = True
     
@@ -267,18 +268,18 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
 
         if first_iteration and class_id == "80":
             print("Trying to locate your object but it is not supported")
-            speak_text("Trying to locate your object but it is not supported")
+            speak_text_threaded("Trying to locate your object but it is not supported")
             first_iteration = False
             continue
         elif class_id == "80":
             print("Requested object is not supported")
-            speak_text("Requested object is not supported")
+            speak_text_threaded("Requested object is not supported")
             continue
         
         class_name_string = [yolo_model.names[int(i)] for i in class_id]
         
         print(f"Locating {class_name_string}")
-        speak_text(f"Locating {class_name_string}")
+        speak_text_threaded(f"Locating {class_name_string}")
         
         # Run detection
         detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string)
@@ -292,4 +293,4 @@ def object_location(cap, yolo_model, midas, transform, initial_command):
     reset_mode_state()
     if not is_shutting_down():  # Only speak if not shutting down
         print("Exited Mode 1")
-        speak_text("Exited Mode 1")
+        speak_text_threaded("Exited Mode 1")

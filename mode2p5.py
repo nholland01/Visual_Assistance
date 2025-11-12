@@ -54,7 +54,7 @@ def describe_scene(cap):
             h, w = processing_frame.shape[:2]
             cv2.putText(processing_frame, "Analyzing scene...", 
                        (w//2 - 150, h//2), cv2.FONT_HERSHEY_SIMPLEX, 
-                       1.0, (0, 255, 255), 2)
+                       1.0, (255, 0, 100), 2)
             cv2.imshow("Detection", processing_frame)
             cv2.waitKey(1)
             
