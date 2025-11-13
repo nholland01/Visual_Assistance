@@ -40,8 +40,8 @@ def reading_mode(cap, initial_command):
             prompt = "Press 'm' to read text from camera, or 'c' to exit mode"
             wait_for_m_with_live_feed(cap, "2", prompt)
             
-            # check if mode was canceled with c while waiting for m
-            if state.cancel_mode.is_set():
+            # check if mode was canceled with c or program was exited while waiting for m
+            if state.cancel_mode.is_set() or state.stop_requested():
                 break
 
             # Show processing indicator

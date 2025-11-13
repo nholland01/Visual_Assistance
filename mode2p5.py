@@ -42,7 +42,7 @@ def describe_scene(cap):
             wait_for_m_with_live_feed(cap, "2.5", prompt)
 
             # check if mode was canceled with c while waiting for m
-            if state.cancel_mode.is_set():
+            if state.cancel_mode.is_set() or state.stop_requested():
                 break
             
             # Show processing indicator
