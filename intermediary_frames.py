@@ -1,3 +1,8 @@
+import cv2, numpy as np
+
+from appstate import state
+from resource_manager import is_shutting_down
+
 def create_idle_frame(frame):
     """Create dimmed idle display for camera feed"""
     idle_frame = frame.copy()
@@ -16,8 +21,10 @@ def create_idle_frame(frame):
     
     return idle_frame
 
-def generate_processing_frame(cap, ret, frame):
+def generate_processing_frame(cap):
     """This is just a staic frame with the text "Processing command" over it"""
+    ret, frame = cap.read()
+
     for _ in range(3):
         cap.grab()
 
@@ -29,3 +36,21 @@ def generate_processing_frame(cap, ret, frame):
                     1.0, (255, 0, 100), 2)
         cv2.imshow("Detection", processing_frame)
         cv2.waitKey(1)
+
+def idle_mode(cap):    
+    while not state.m_press.is_set() and not state.cancel_mode.is_set() and not is_shutting_down():
+        ret, frame = cap.read()
+        if not ret:
+            print("Camera error during idle")
+            break
+
+        cv2.waitKey(1)
+
+        # skip 3 frames
+        for _ in range(3):
+            cap.grab()
+        
+        idle_frame = create_idle_frame(frame)
+        cv2.imshow("Detection", idle_frame)
+
+    return

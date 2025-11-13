@@ -12,7 +12,7 @@ from mode3 import screenshot
 from mode3p5 import screen_record
 from resource_manager import cleanup, register_camera, register_cleanup_handlers, is_shutting_down
 from appstate import reset_mode_state, state
-from intermediary_frames import create_idle_frame, generate_processing_frame
+from intermediary_frames import create_idle_frame, generate_processing_frame, idle_mode
 
 def main():
     # Setup exit handler first
@@ -34,59 +34,31 @@ def main():
         first_loop = True
         
         while not is_shutting_down():
-            
             # Reset state for new cycle
             state.m_press.clear()
             state.mic_active = False
             
-            # Idle mode - wait for frame to load first
-            frame_loaded = False
-            while not state.m_press.is_set():   # when m hasn't been pressed
-                if is_shutting_down():
-                    print("Shutdown during idle mode")
-                    break
-                
-                ret, frame = cap.read()
-                if not ret:
-                    if is_shutting_down():
-                        break
-                    print("Camera error during idle")
-                    break
-                
-                cv2.waitKey(1)
+            if is_shutting_down():
+                print("Shutdown during idle mode")
+                break
+            
+            time.sleep(0.1)  # Small delay to ensure frame is rendered
+            print("\nPress 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
+            speak_text_threaded("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
 
-                # skip 3 frames
-                for _ in range(3):
-                    cap.grab()
-                
-                idle_frame = create_idle_frame(frame)
-                cv2.imshow("Detection", idle_frame)
-                
-                if cv2.getWindowProperty("Detection", cv2.WND_PROP_VISIBLE) < 1:    # returns 1 if window is visible, 0 if hidden or minimized, -1 if window is closed
-                    print("\nWindow closed - Exiting...")
-                    break
-                
-                # Only give initial prompt after first frame is displayed
-                if first_loop and not frame_loaded:
-                    generate_processing_frame(cap, ret, frame)
-                    frame_loaded = True
-                    time.sleep(0.1)  # Small delay to ensure frame is rendered
-                    print("\nPress 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
-                    speak_text_threaded("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
-                    first_loop = False
-                
-                time.sleep(0.033)  # about 30fps
+            idle_mode(cap)
             
             # check for shutdown again in the case that esc is pressed during idle mode (while loop directly above this)
             if is_shutting_down():
                 break
 
             # capture a new frame and display 'Processing' on the cv2 window
-            ret, frame = cap.read()
-            generate_processing_frame(cap, ret, frame)
+            generate_processing_frame(cap)
             
             command = get_voice_input(duration=5)
+            command = "Find my bottle."
             mode = mode_select(command)
+            print(f"Mode: {mode}")
             
             if mode == "1":
                 object_location(cap, command)

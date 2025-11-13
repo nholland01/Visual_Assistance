@@ -1,7 +1,7 @@
-import threading, time, cv2
-import numpy as np
-from pynput import keyboard
+import threading, time, cv2, numpy as np
 
+from pynput import keyboard
+from resource_manager import cleanup_models
 from googleTTS import speak_text, stop_speech
 
 # Global state management
@@ -18,7 +18,7 @@ class AppState:
 state = AppState()
 
 def on_key_press(key):
-    """Handle keyboard input: 'm' for mic, 'c' to cancel mode, 'y'/'n' to confirm"""
+    """Handle keyboard input: 'm' for mic, 'c' to cancel mode"""
     current_time = time.time()
     with state.lock:
         if current_time - state.last_press_time < 0.3:
@@ -82,19 +82,17 @@ def wait_for_m_in_mode(mode, cap=None):
         speak_text(prompt)
         
         # If camera provided, show live feed like other modes
-        if cap is not None:
+        if cap:
             while not state.m_press.is_set() and not state.cancel_mode.is_set():
                 if is_shutting_down():
                     return False
                 
                 ret, frame = cap.read()
                 if not ret:
-                    if is_shutting_down():
-                        return False
                     print("Camera error during wait")
                     return False
                 
-                # Flush buffer
+                # skip 3 frames
                 for _ in range(3):
                     cap.grab()
                 
