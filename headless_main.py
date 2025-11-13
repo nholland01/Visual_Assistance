@@ -4,7 +4,7 @@ import numpy as np
 
 from objectify import mode_select
 from speechrecog import get_voice_input
-from googleTTS import speak_text_threaded
+from googleTTS import speak_text_threaded, stop_speech
 from mode1 import object_location
 from mode2 import reading_mode
 from mode2p5 import describe_scene
@@ -12,7 +12,7 @@ from mode3 import screenshot
 from mode3p5 import screen_record
 from resource_manager import cleanup, register_camera, register_cleanup_handlers, is_shutting_down
 from appstate import reset_mode_state, state
-from intermediary_frames import create_idle_frame, generate_processing_frame, idle_mode
+from intermediary_frames import generate_processing_frame, idle_mode
 
 def main():
     # Setup exit handler first
@@ -31,8 +31,6 @@ def main():
     print("Camera ready\n")
         
     try:
-        first_loop = True
-        
         while not is_shutting_down():
             # Reset state for new cycle
             state.m_press.clear()
@@ -42,7 +40,6 @@ def main():
                 print("Shutdown during idle mode")
                 break
             
-            time.sleep(0.1)  # Small delay to ensure frame is rendered
             print("\nPress 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
             speak_text_threaded("Press 'm' to make a request, 'c' to clear back to idle, or 'escape' to exit the program.")
 
@@ -55,8 +52,9 @@ def main():
             # capture a new frame and display 'Processing' on the cv2 window
             generate_processing_frame(cap)
             
+            stop_speech()
             command = get_voice_input(duration=5)
-            command = "Find my bottle."
+            # command = "Find my bottle."
             mode = mode_select(command)
             print(f"Mode: {mode}")
             

@@ -37,6 +37,8 @@ def generate_processing_frame(cap):
         cv2.imshow("Detection", processing_frame)
         cv2.waitKey(1)
 
+    return frame
+
 def idle_mode(cap):    
     while not state.m_press.is_set() and not state.cancel_mode.is_set() and not is_shutting_down():
         ret, frame = cap.read()

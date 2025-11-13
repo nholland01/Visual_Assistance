@@ -1,8 +1,7 @@
 import threading, time, cv2, numpy as np
 
 from pynput import keyboard
-from resource_manager import cleanup_models
-from googleTTS import speak_text, stop_speech
+from googleTTS import speak_text, speak_text_threaded, stop_speech
 
 # Global state management
 class AppState:
@@ -36,11 +35,13 @@ def on_key_press(key):
                         state.stop_requested.set()
                         print("Stopping detection")
                     state.m_press.set()
+                    stop_speech()
                     
                 elif key.char == 'c':
                     if state.in_detection:
                         state.stop_requested.set()
                     state.cancel_mode.set()
+                    stop_speech()
                     print("Exiting mode, returning to main menu")
         except AttributeError:
             pass
@@ -67,55 +68,6 @@ def wait_for_mic():
     state.m_press.clear()
     state.mic_active = True
 
-def wait_for_m_in_mode(mode, cap=None):
-    """Wait for 'm' press with optional live camera feed for mode 1"""
-    from resource_manager import is_shutting_down
-    
-    if state.m_press.is_set():
-        state.m_press.clear()
-        return True
-    
-    # Set prompts based on mode
-    if mode == "1":
-        prompt = "Press 'm' to locate new objects, or 'c' to exit mode"
-        print(f"\n{prompt}")
-        speak_text(prompt)
-        
-        # If camera provided, show live feed like other modes
-        if cap:
-            while not state.m_press.is_set() and not state.cancel_mode.is_set():
-                if is_shutting_down():
-                    return False
-                
-                ret, frame = cap.read()
-                if not ret:
-                    print("Camera error during wait")
-                    return False
-                
-                # skip 3 frames
-                for _ in range(3):
-                    cap.grab()
-                
-                # Add overlay text
-                display_frame = frame.copy()
-                h, w = display_frame.shape[:2]
-                
-                text = "OBJECT DETECTION - Press 'M' for new request"
-                cv2.putText(display_frame, text, (20, 50), 
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 100), 2)
-                
-                cv2.imshow("Detection", display_frame)
-                
-                if cv2.getWindowProperty("Detection", cv2.WND_PROP_VISIBLE) < 1:
-                    print("\nWindow closed - Exiting...")
-                    return False
-                
-                cv2.waitKey(1)
-                time.sleep(0.033)  # ~30fps
-            
-            state.m_press.clear()
-            return not state.cancel_mode.is_set()
-
 def wait_for_m_with_live_feed(cap, mode, prompt_text=None):
     """Wait for 'm' press while showing live camera feed"""
     from resource_manager import is_shutting_down
@@ -127,7 +79,7 @@ def wait_for_m_with_live_feed(cap, mode, prompt_text=None):
     # Show prompt if provided
     if prompt_text:
         print(prompt_text)
-        speak_text(prompt_text)
+        speak_text_threaded(prompt_text)
     
     # Live feed loop
     while not state.m_press.is_set() and not state.cancel_mode.is_set():

@@ -6,9 +6,9 @@ from collections import defaultdict
 from objectify import classify_request
 from vision import fuse_yolo_midas
 from speechrecog import get_voice_input
-from googleTTS import speak_text_threaded, stop_speech
-from resource_manager import register_tts_thread, register_model, is_shutting_down
-from appstate import reset_state, reset_mode_state, wait_for_m_in_mode, state
+from googleTTS import speak_text, speak_text_threaded, stop_speech
+from resource_manager import register_tts_thread, is_shutting_down
+from appstate import reset_state, reset_mode_state, state
 from vision import setup_yolo, setup_midas
 from intermediary_frames import idle_mode
 
@@ -256,6 +256,7 @@ def object_location(cap, command):
     try:
         while not state.cancel_mode.is_set() and not is_shutting_down():
             if state.m_press.is_set() and not first_iteration:
+                stop_speech()
                 command = get_voice_input(duration=5)
                 class_id = classify_request(command)
                 state.m_press.clear()
@@ -264,7 +265,7 @@ def object_location(cap, command):
                 print("Trying to locate your object but it is not supported")
                 speak_text_threaded("Trying to locate your object but it is not supported")
                 first_iteration = False
-                state.cancel_mode.set()
+                idle_mode(cap)
                 continue
 
             elif class_id == "80":
@@ -276,7 +277,7 @@ def object_location(cap, command):
             class_name_string = [yolo_model.names[int(i)] for i in class_id]
             
             print(f"Locating {class_name_string}")
-            speak_text_threaded(f"Locating {class_name_string}")
+            speak_text(f"Locating {class_name_string}")
             
             # Run detection
             detection_loop(cap, yolo_model, midas, transform, class_id, class_name_string)

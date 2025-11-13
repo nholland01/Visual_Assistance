@@ -1,10 +1,11 @@
-import cv2
+import time
 from transformers import Qwen3VLForConditionalGeneration, AutoProcessor
 from transformers import logging
 
 from googleTTS import speak_text
 from resource_manager import register_model
 from appstate import state, wait_for_m_with_live_feed, reset_mode_state
+from intermediary_frames import generate_processing_frame
 
 
 def reading_mode(cap, initial_command):
@@ -20,43 +21,31 @@ def reading_mode(cap, initial_command):
     # Load model once for the entire mode session
     print("Loading reading model...")
     
+    start_time = time.perf_counter()
+
     qwen_model = Qwen3VLForConditionalGeneration.from_pretrained(
         "Qwen/Qwen3-VL-2B-Instruct", dtype="auto", device_map="auto"
     )
+
+    end_time = time.perf_counter()
+    elapsed_time = end_time - start_time
+    print(f"\nTime to load Qwen for Reading Mode: {elapsed_time:.4f} seconds\n")
+
     register_model("qwen_reading", qwen_model)
     processor = AutoProcessor.from_pretrained("Qwen/Qwen3-VL-2B-Instruct")
 
     try:
-        while not state.cancel_mode.is_set():
-            if is_shutting_down():
-                return
-            
+        while not state.cancel_mode.is_set() and not is_shutting_down():
             # Wait for 'm' press with live camera feed
             prompt = "Press 'm' to read text from camera, or 'c' to exit mode"
-            continue_mode = wait_for_m_with_live_feed(cap, "2", prompt)
+            wait_for_m_with_live_feed(cap, "2", prompt)
             
-            if not continue_mode or is_shutting_down():
+            # check if mode was canceled with c while waiting for m
+            if state.cancel_mode.is_set():
                 break
-            
-            # Capture fresh frame
-            ret, frame = cap.read()
-            for _ in range(3):
-                cap.grab()
-                ret, frame = cap.read()
-            
-            if not ret:
-                print("Error: Could not capture frame")
-                speak_text("Error: Could not capture frame")
-                continue
-            
+
             # Show processing indicator
-            processing_frame = frame.copy()
-            h, w = processing_frame.shape[:2]
-            cv2.putText(processing_frame, "Processing text...", 
-                       (w//2 - 150, h//2), cv2.FONT_HERSHEY_SIMPLEX, 
-                       1.0, (255, 0, 100), 2)
-            cv2.imshow("Detection", processing_frame)
-            cv2.waitKey(1)
+            frame = generate_processing_frame(cap)
             
             print("Processing text from image...")
             speak_text("Processing text from image")
@@ -83,6 +72,8 @@ def reading_mode(cap, initial_command):
                     ],
                 },
             ]
+
+            start_time = time.perf_counter()
 
             # Tokenize input
             inputs = processor.apply_chat_template(
@@ -112,6 +103,10 @@ def reading_mode(cap, initial_command):
             )
             
             result = output_text[0].strip()
+            
+            end_time = time.perf_counter()
+            elapsed_time = end_time - start_time
+            print(f"\nInference time for Qwen in Reading Mode: {elapsed_time:.4f} seconds\n")
             
             print(result)
             speak_text(result)
