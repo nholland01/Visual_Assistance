@@ -9,7 +9,7 @@ from appstate import state, wait_for_m_with_live_feed, reset_mode_state
 from intermediary_frames import generate_processing_frame
 
 
-def describe_scene(cap):
+def describe_scene(cap, command):
     """Mode 2.5: Describe Scene - Provide description for visually impaired"""
     
     from resource_manager import is_shutting_down
@@ -42,7 +42,7 @@ def describe_scene(cap):
             wait_for_m_with_live_feed(cap, "2.5", prompt)
 
             # check if mode was canceled with c while waiting for m
-            if state.cancel_mode.is_set() or state.stop_requested():
+            if state.cancel_mode.is_set() or is_shutting_down():
                 break
             
             # Show processing indicator
@@ -63,6 +63,7 @@ def describe_scene(cap):
                                 "Focus on objects, people, activities, and spatial relationships. "
                                 "Do not mention colors in your description. "
                                 "Be direct and informative without unnecessary preamble."
+                                f"Include text relevant to {command}"
                             ),
                         }
                     ],

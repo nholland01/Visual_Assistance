@@ -65,7 +65,7 @@ def main():
                 reading_mode(cap, command)
 
             elif mode == "2.5":
-                describe_scene(cap)
+                describe_scene(cap, command)
                 
             elif mode == "3":
                 screenshot(cap)

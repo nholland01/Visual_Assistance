@@ -41,7 +41,7 @@ def reading_mode(cap, initial_command):
             wait_for_m_with_live_feed(cap, "2", prompt)
             
             # check if mode was canceled with c or program was exited while waiting for m
-            if state.cancel_mode.is_set() or state.stop_requested():
+            if state.cancel_mode.is_set() or is_shutting_down():
                 break
 
             # Show processing indicator
