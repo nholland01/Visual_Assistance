@@ -49,8 +49,9 @@ python headless_main.py
 
 - Pressing 'm' on the keyboard will allow you to speak a command that will be processed and interpreted. Currently supported modes are to:
     - Locate specifc objects 
-        - the mode will read off the position of the object you asked to locate.
+        - The mode will read off the position of the object you asked to locate.
     - Read text
     - Give a general description of what the person is looking at
+    - All modes loop indefinietly until cleared
 - Pressing 'c' will clear the program back to an idle state, exiting any current mode.
 - Pressing 'escape' will exit the program
