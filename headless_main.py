@@ -67,11 +67,11 @@ def main():
             elif mode == "2.5":
                 describe_scene(cap, command)
                 
-            elif mode == "3":
-                screenshot(cap)
+            # elif mode == "3":
+            #     screenshot(cap)
                 
-            elif mode == "3.5":
-                screen_record(cap)
+            # elif mode == "3.5":
+            #     screen_record(cap)
                 
             elif mode == "null":
                 print("Unclear mode selection, try again")
