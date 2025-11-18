@@ -15,7 +15,7 @@ Now, create a python virtual environment for all python packages required for th
 
 ```bash
 # Here, the name of the virtual environment is 'dependencies'
-python -m venv dependencices
+python -m venv dependencies
 dependencies\Scripts\activate.bat
 ```
 
